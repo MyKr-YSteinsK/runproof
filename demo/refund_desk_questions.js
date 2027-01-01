@@ -113,7 +113,7 @@ function ask(box, stage, entry, saved, ui) {
     step.remaining.length + " candidates remain. Answer only what you know."));
   const cue = add(box, "div", undefined, "cue");
   cue.id = "clueCue";
-  add(cue, "span", t("你扮演申请人 · 模拟信息", "Your role · Applicant in this exercise"), "small");
+  add(cue, "span", t("申请人提供的信息", "Applicant information"), "small");
   const details = ["channel", "station", "batch"].map(k => saved.applicant[k]).filter(Boolean);
   add(cue, "strong", details.map(k => names[k]).join(" · ") || t("这一项无法确认", "No confirmed detail"));
   if (entry.one?.use === "range") {

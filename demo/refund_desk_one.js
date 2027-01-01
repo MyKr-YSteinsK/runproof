@@ -105,8 +105,8 @@ export function oneChoice(routes, saved, ui) {
     const card = cards.find(c => c.number === current.number);
     if (card) {
       showNote(review, card, ui);
-      add(review, "p", t("高亮是模型引用的原话，可能漏掉前后文。合成留言，离线回放。",
-        "Highlights show the model’s quote. Check the context it omitted. Offline, synthetic notes."), "small");
+      add(review, "p", t("高亮是模型引用的原话，可能漏掉前后文。历史留言，离线回放。",
+        "Highlights show the model’s quote. Check the context it omitted. Saved notes, replayed offline."), "small");
       add(review, "p", t("只看候选表会先问", "With the table alone, ask about") + " · " + names[plain], "small");
     } else if (!cards.length) {
       add(review, "p", t("留言记录无法核验，仍可直接选择。", "Recording unavailable. You can still choose directly."));

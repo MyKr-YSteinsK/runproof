@@ -99,7 +99,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
       const index = info.report.programs.findIndex((_,i) =>
         page.querySelector("#coachVersion" + i)?.getAttribute("aria-pressed") === "true");
       const choice = info.drill.choices[index]?.[n-1];
-      const label = english() ? "Simulate a pause before step " + n : "模拟第 " + n + " 步答复前断线";
+      const label = english() ? "Pause before step " + n : "在第 " + n + " 步答复前断线";
       const trigger = button(selected.parentNode.parentNode,"drillTry",label,async () => {
         const scroll = lab.scrollTop;
         trigger.disabled = true;
@@ -319,7 +319,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     box.dataset.status = status;
     add(box, "strong", stepName(status === "AWAITING" ? n+1 : n) + " · " + tip[reason]);
     let why = "";
-    if (status === "GAP") why = t("记录到这里就断了。不能用猜测、模拟结果或事后回执补齐。",
+    if (status === "GAP") why = t("记录到这里就断了。不能用猜测、推演结果或事后回执补齐。",
       "This path cannot be reconstructed. Do not fill gaps with a simulation or later receipts.");
     else if (reason === "RETRY_FORBIDDEN") {
       const alone = steps.at(-1).paper.questions[0].view.observations;

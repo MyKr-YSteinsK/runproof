@@ -80,6 +80,21 @@ p{color:var(--muted);margin-top:.48rem}
 .review-tools:has(button:not([hidden])){margin-top:1rem}
 #openLab{display:inline-flex;align-items:center;gap:.75rem}
 #openLab::after{content:"";width:.5rem;height:.5rem;transform:rotate(45deg);border:solid currentColor;border-width:1.5px 1.5px 0 0;margin-inline-end:.2rem}
+#worklist{margin:0 0 1.25rem}
+#worklist .bar{margin-bottom:.5rem}
+#workTitle{font-size:.9rem}
+.caseList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.55rem}
+.caseList button{display:grid;grid-template-columns:1fr auto;text-align:left;gap:.32rem;background:var(--surface);padding:.75rem .9rem;box-shadow:var(--shadow)}
+.caseList button[aria-current=true]{opacity:1;cursor:default;background:var(--tint);border-color:var(--accent)}
+.caseList button:not(:disabled):hover{border-color:var(--accent)}
+.caseList small{font: .78rem var(--mono);color:var(--muted)}
+.caseList span{grid-column:1/-1;font-size:.83rem;color:var(--muted)}
+.caseList [data-state=review]{color:var(--warn)}
+.caseList [data-state=ready]{color:var(--good)}
+#shiftSummary{border-top:1px solid var(--line);margin-top:1rem;padding:.8rem 0}
+#shiftBody p{overflow-wrap:anywhere;white-space:pre-line;font-size:.9rem;line-height:1.65}
+#busy span:last-child{display:block}
+@media(max-width:42rem){.caseList{grid-template-columns:repeat(2,minmax(0,1fr))}.caseList button{padding:.6rem;gap:.3rem}.caseList small{font-size:.7rem}}
 .workspace{display:grid;grid-template-columns:minmax(17rem, .85fr) minmax(0,2fr);gap:1.25rem;align-items:start}
 aside,article,.record,dialog{background:var(--surface);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);min-width:0}
 .receipt{padding:1.25rem 1.35rem;position:relative;background:var(--canvas);border-bottom:1px dashed var(--line);border-radius:12px 12px 0 0}
@@ -409,7 +424,7 @@ blockquote{margin:.5rem 0 0;font-size:1.1rem;white-space:pre-wrap;overflow-wrap:
 
 /* One decision, two continuations. The shared observations stay above both lanes. */
 #duelLaunch{width:100%;display:flex;align-items:center;gap:.9rem;text-align:left;margin-top:1.1rem;padding:.9rem 1rem;
- border-color:color-mix(in srgb,var(--accent) 26%,var(--line));background:var(--tint);color:var(--strong);border-radius:10px}
+ border-color:var(--line);background:var(--canvas);color:var(--text);border-radius:10px}
 #duelLaunch svg{flex:none}
 #duelLaunch b{font-size:1.35rem;margin-left:auto}
 #duelLaunch:hover{box-shadow:inset 0 0 0 1px var(--accent)}

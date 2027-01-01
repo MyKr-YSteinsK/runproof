@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+
+export async function checkWorklist({ page, evaluate, click, until, at, label, text, move }) {
+  const hit = async id => click("#"+id,await label("#"+id));
+  const shows = async (id, value) => until(id, async () => (await text(id))?.includes(value));
+  const fit = () => evaluate("['html','#worklist','.caseList','#focus','#stage'].every(s=>{" +
+    "const n=document.querySelector(s);return n.scrollWidth<=n.clientWidth+1})");
+  const size = width => page("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:false});
+  await size(1360);
+  await shows("workTitle","退款工单");
+  await evaluate(`(()=>{
+    window.bursts=[];
+    const send=window.fetch;
+    window.fetch=async(...args)=>{
+      if (window.stale) {
+        const data = JSON.parse(args[1].body);
+        if (data.op === "resume") {
+          window.stale = false;
+          args[1].body = JSON.stringify({...data,pin:"0".repeat(64)});
+        }
+      }
+      const reply=await send(...args);
+      if(reply.headers.get('Content-Type')?.startsWith('application/x-ndjson')){
+        const rows=(await reply.clone().text()).trim().split("\\n").map(JSON.parse);
+        window.bursts.push(rows.slice(0,-1));
+        if(window.damage){
+          const how=window.damage;
+          window.damage=null;
+          if(how==='omit') rows.pop();
+          if(how==='wrong') rows[0].action='retry';
+          return new Response(rows.map(r=>JSON.stringify(r)).join("\\n")+"\\n",{headers:reply.headers});
+        }
+      }
+      return reply;
+    };
+  })()`);
+  const pick = n => move('[data-case="'+n+'"]');
+  const deliver = n => move('[data-item="'+n+'"]');
+  const wrong = await deliver(1);
+  assert.match(await text("worklist"),/错件待查/);
+  assert.match(await text("engine"),/查账 0 次/);
+  assert.deepEqual(await evaluate("window.bursts.at(-1)"),[{step:2,action:"ask_operator"}]);
+  await pick(2);
+  const rollback = await deliver(2);
+  assert.deepEqual(await evaluate("window.bursts.at(-1).map(s=>s.action)"),["state","receipts","rolled_back"]);
+  await shows("stage","已回滚");
+  await click("#shiftLabel",await label("#shiftLabel"));
+  await click("#shiftBody button",await label("#shiftBody button"));
+  await until("copy verified summary",()=>evaluate("handoffCopies.length===1"));
+  assert.equal(await evaluate("handoffCopies[0]"),await text("shiftText"));
+  assert.ok((await text("shiftText")).includes(rollback));
+  await evaluate("window.stale=true");
+  await click('[data-case="3"]',await label('[data-case="3"]'));
+  await shows("notice","未提交");
+  assert.equal(await text("pin"),rollback);
+  assert.ok((await text("shiftText")).includes(rollback));
+  for (const damage of ["omit","wrong"]) {
+    await pick(1);
+    if (damage === "wrong") await move("#repeat");
+    await evaluate("window.damage="+JSON.stringify(damage));
+    await click('[data-item="1"]',await label('[data-item="1"]'));
+    await until("must reconcile",()=>evaluate("!document.getElementById('lost').hidden && document.getElementById('busy').hidden"));
+    assert.equal(await text("pin"),"");
+    assert.equal(await text("worklist"),"");
+    await hit("readback");
+    const recovered = await at(rollback);
+    assert.notEqual(recovered,wrong);
+    assert.equal(await pick(2),rollback);
+  }
+  await page("Page.reload",{ignoreCache:true});
+  await until("a new document",()=>evaluate("!window.bursts && !!document.getElementById('pin')?.textContent"));
+  assert.equal(await at(null),rollback);
+  await shows("worklist","错件待查");
+  assert.equal(await pick(3),wrong);
+  assert.equal(await text("shiftBody"),"");
+  assert.match(await text("activity"),/复算了前 2 步/);
+  const held = await deliver(3);
+  assert.match(await text("stage"),/查不到/);
+  assert.match(await text("shiftText"),/错件来源/);
+  await size(320);
+  await hit("lang");
+  assert.ok(await fit());
+  await hit("lang");
+  await size(1360);
+  assert.equal(await pick(2),rollback);
+  assert.match(await text("activity"),/新调用工具 0 次/);
+  await pick(1);
+  await shows("shiftText","增加 25 元");
+  assert.ok(!(await text("shiftText")).includes(held));
+  await hit("bundle");
+  await shows("transferReceipt","desk-check");
+  await until("handoff ready",()=>evaluate("document.getElementById('busy').hidden"));
+  await hit("repeat");
+  await until("waiting again",()=>evaluate("!!document.querySelector('[data-item]:enabled')"));
+  await move("#declined");
+  await shows("stage","缺原件");
+  const pin = await text("pin");
+  await hit("stop");
+  return pin;
+}

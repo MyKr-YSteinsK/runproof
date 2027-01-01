@@ -4,17 +4,9 @@
 
 **A refund times out. Is it safe to try again?** Stop and check. The same timeout can follow a committed refund, a rollback or a transaction whose outcome is still unknown. RunProof is an **Agent Reliability** project that checks proposed actions against independent business records and lets the next operator verify the decision.
 
-## Take the live challenge
+## Work through a refund queue
 
-From trusted source with CPython 3.11 or 3.12 and SQLite, run this once for **three new synthetic refunds**. No keys or cloud model required.
-
-```sh
-python -E -S -B -X utf8 -m demo.refund_walk desk --new --arena --en
-```
-
-Open the complete private localhost URL. Choose **02 → Send decoy → Send match**. Watch the ledger read count, decide whether to retry, then compare two agents on the same evidence. Try 01 and 03 for different outcomes. Expand a step to inspect its input and reply. Use **Full desk** for the controls below. If you already have a saved case, [reuse it](docs/project/REFUND_DESK.md#english) with `--arena`.
-
-## Hand the agent the wrong file first
+Match the request reference before supplying an original. Switch between requests in the same desk and resume the saved step without repeating a tool call. Copy the handover summary for internal coordination. Send the complete handoff and separate digest for independent verification.
 
 Already ran the [six openJiuwen requests](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)? Reuse that run with [`--source`](docs/project/REFUND_DESK.md#english). If you have a saved investigation, use `--case`. To let someone else take the first question later, [prepare a checked handoff](docs/project/REFUND_DESK.md#english) without leaving a server running.
 
@@ -26,7 +18,9 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new --en
 
 Open the full localhost URL from the terminal, including the part after `#`. Keep it private. The agent is investigating request 2. If a reply goes missing, choose **Recheck without resending**. Keep the terminal open until you know which file was received. [Resume a saved investigation](docs/project/REFUND_DESK.md#english).
 
-1. **Supply file 1.** Same ¥25 amount, different registered digest. Open **What would the Agent do next?** before and after delivery. One wrong file leaves a chance to correct it. A second mismatch stops the investigation.
+If the wrong file arrives, follow the example below. Otherwise supply the matching original.
+
+1. **Receive file 1.** Same ¥25 amount, different registered digest. Open **What would the Agent do next?** before and after delivery. One wrong file leaves a chance to correct it. A second mismatch stops the investigation.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file.
 3. Choose **Run two agents side by side** and **Change step 4 · Check transaction first**. Both see the same rollback. A reports it while B proposes another refund. Check that **Retries sent** stays at zero. Inspect each agent’s input at step 5, then choose **Back to desk**.
 4. Choose **Compare two paths on this refund**. Select both sides of the split at step 3. A looks for a receipt while B checks the transaction. Select A at step 4 to see what it still lacked when it proposed a retry. Choose **Follow-up** to see two programs that agreed on every step give different answers to the missed question.

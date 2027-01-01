@@ -28,14 +28,14 @@ function rangeNote(parent, card, ui) {
   add(line, "span", t("按词", "Keywords") + " · " + list(card.terms, ui));
   add(line, "span", "DeepSeek · " + status[card.state]);
   add(parent, "strong", t("申请人确认可选", "Applicant permits") + " · " + list(card.consent, ui));
-  add(parent, "p", t("合成留言。模型采集中断，整批不评分。按词或模型建议都不能替人同意。",
-    "Synthetic note. Collection stopped. No model score. Neither method grants permission."), "small");
+  add(parent, "p", t("历史留言。模型采集中断，整批不评分。按词或模型建议都不能替人同意。",
+    "Saved note. Collection stopped. No model score. Neither method grants permission."), "small");
 }
 
 export function rangeReceipt(parent, one, ui) {
   const {t, add, names} = ui;
   if (one.source) {
-    add(parent, "strong", t("合成留言 #", "Synthetic note #") + one.number);
+    add(parent, "strong", t("历史留言 #", "Saved note #") + one.number);
     rangeNote(parent, one.source, ui);
   }
   add(parent, "p", t("本次同意", "Confirmed this time") + " · " + list(one.allowed, ui));
@@ -57,7 +57,7 @@ export function rangePicker(panel, saved, current, ui) {
   const {unique, range} = saved.question_options;
   const total = saved.rows.length;
   const label = add(panel, "label", undefined, "oneLine");
-  add(label, "span", t("选择合成留言或由本人说明", "Sample note or direct statement"));
+  add(label, "span", t("选择已存留言或由本人说明", "Saved note or direct statement"));
   const select = add(label, "select");
   select.id = "rangeSource";
   select.add(new Option(t("直接询问本人", "Direct statement"), "0"));

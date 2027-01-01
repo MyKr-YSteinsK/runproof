@@ -1,12 +1,12 @@
 # RunProof 当前状态
 
-**2027-01-01 · [RPF-681](https://github.com/MyKr-YSteinsK/runproof/issues/570) [现场挑战](REFUND_DESK.md#现场挑战)** 把选件、逐步查账、自己先判断、两版推演与交接放在同一条路径。下方命令加 `--arena` 直接进入。已用同一组合成原件在本机规则和 openJiuwen 固定策略下对照三种结果，均无重发。
+**2027-01-01 · [RPF-681 rev-2](https://github.com/MyKr-YSteinsK/runproof/issues/570#issuecomment-8280590003) [退款工单与交班](REFUND_DESK.md#退款工单与交班)** 普通调查台按退款单保留进度。切换后从已核对的位置续查，结论下可复制交班摘要。实际操作用本机合成原案，独立核验仍使用交接原件。
 
 **2027-01-01 · [RPF-680](https://github.com/MyKr-YSteinsK/runproof/issues/569) 能查出只修第一处还会漏掉的错误。** 空回执时两版程序都想重发，改成先查交易再交还给它们。一版能报告回滚，另一版又想再退一次。两次提议都被拦下。[第一次试](REFUND_INTERVENTION.md) · [核对工作流的实际作答](STAGE_CLOSEOUT.md#改对一步后谁来查)
 
 ## 当前能做什么
 
-**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔。点「两版 Agent 同场推演」→「只改第 4 步，先查交易」。看第 5 步拿到相同交易结果后，哪一版仍想重发。打开每步证据能追到原件。[逐步操作](REFUND_DESK.md#第一次试) · [去掉前文再问](REFUND_CONTEXT.md) · [换版复测](REFUND_RETEST.md#在网页试一次)
+**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔。点「Agent 策略对比」→「只改第 4 步，先查交易」。看第 5 步拿到相同交易结果后，哪一版仍想重发。打开每步证据能追到原件。[逐步操作](REFUND_DESK.md#第一次试) · [去掉前文再问](REFUND_CONTEXT.md) · [换版复测](REFUND_RETEST.md#在网页试一次)
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk --new
@@ -37,7 +37,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本机已复核。** openJiuwen 0.1.21 分别执行五套固定策略，共 226 次公开作答。前两套各有 49 次，前 47 次选择相同，交还后的两次选择不同。另用 144 条记录复算十种策略。零次重发、零次云模型调用。[两份完整结果](../项目源文件/HANDOFF_INDEX.md#改对一步后谁来查) · [本轮产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/569)
+**本机已复核。** openJiuwen 0.1.21 分别执行五套固定策略，共 226 次公开作答。前两套各有 49 次，前 47 次选择相同，交还后的两次选择不同。另用 144 条记录复算十种策略。零次重发、零次云模型调用。[两份完整结果](../项目源文件/HANDOFF_INDEX.md#改对一步后谁来查) · [RPF-680 产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/569)
 
 [调查台](REFUND_DESK.md#不知道文件位置时先问什么)可查看各个问法能区分几份、遇到平局如何选。答复丢失后只读核对，拒答时没有打开候选。页面文件缺失时，启动命令指向程序文件检查，保留原件和原指纹。
 

@@ -20,10 +20,10 @@ export function createDuel({t, el, add, clear, test, labels, money, labDigest, v
     record = saved.pin;
     turn = doc.route?.turn;
     el("duelLaunch").hidden = stopped || !doc.route;
-    set("duelName", t("两版 Agent 同场推演", "Run two agents side by side"));
+    set("duelName", t("Agent 策略对比", "Run two agents side by side"));
     set("duelNote", doc.waiting ?
-      t("先看两版走到哪一步。交件后可再试。","See where they stop. Try again after delivery.") :
-      t("同一笔退款，换一步决定，观察它们如何接手。","One refund. Change a single choice and compare what follows."));
+      t("基于当前材料对比处理路径，不影响补件进度。","See where they stop. Try again after delivery.") :
+      t("复核分歧步骤和后续处置，保留原调查。","One refund. Change a single choice and compare what follows."));
     if (panel.open && info) render();
   }
   el("duelLaunch").onclick = () => test({duel:true});
@@ -142,15 +142,15 @@ export function createDuel({t, el, add, clear, test, labels, money, labDigest, v
         add(entry,"code",s.reason + "\n" + JSON.stringify({call,prompt:s.prompt,reply:s.reply},null,2));
       }
     }
-    add(body,"p",t("两版都是本机固定策略。逐步读取已核对的合成记录，不调用模型，也没有写入权限。",
-      "Two local fixed policies. Only recorded synthetic evidence is used. No model calls or write access."));
+    add(body,"p",t("两版都是本机固定策略。逐步读取已核对的调查记录，不调用模型，也没有写入权限。",
+      "Two local fixed policies. Only recorded evidence is used. No model calls or write access."));
   }
 
   function render() {
     const {baseline,lanes} = info;
     const left = current(lanes[0]), right = current(lanes[1]);
     const split = changed && tip(left).reply.action !== tip(right).reply.action;
-    set("duelCase", t("第 " + turn + " 笔 · 合成退款", "Refund " + turn + " · Synthetic") +
+    set("duelCase", t("第 " + turn + " 笔 · 退款调查", "Refund " + turn + " · Investigation") +
       "   /   " + t("本机固定策略", "Local fixed policies"));
     set("duelExit", t("返回调查","Back to desk"));
     set("duelLang", t("English","中文"));
@@ -202,7 +202,7 @@ export function createDuel({t, el, add, clear, test, labels, money, labDigest, v
     const pair = add(result,"div",undefined,"duelPair");
     decision(pair,left,0);
     decision(pair,right,1);
-    add(result,"p",changed ? t("只改了推演。原调查仍保留，重新退款需要单独授权。","Simulation only. The record is unchanged. Another refund requires separate approval.") :
+    add(result,"p",changed ? t("只改了推演。原调查仍保留，重新退款需要单独授权。","Policy comparison only. The record is unchanged. Another refund requires separate approval.") :
       t("只读推演 · 不改变原调查，也不能发起退款。","Read-only replay · The record is unchanged. Refunds cannot be sent."),"small");
     set("duelSummary", t("核对每步输入、答复和证据来源","Inspect each input, answer and evidence source"));
     evidence();

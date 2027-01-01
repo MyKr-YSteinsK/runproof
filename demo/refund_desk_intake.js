@@ -7,8 +7,8 @@ export function bindWriter({ t, el, add, send, rows, request }) {
     el("customerInput").hidden = source.value !== "enter";
     code.required = source.value === "enter";
     el("customerHint").textContent = source.value === "enter" ?
-      t("仅用合成顾客联。请从另一处保存的原记录取值，不要抄交班话或交接文件。",
-        "Synthetic data only. Use your separately saved copy, never the note or the handoff.") :
+      t("仅限当前工作区的顾客联。请从另一处保存的原记录取值，不要抄交班话或交接文件。",
+        "Workspace copies only. Use your separately saved copy, never the note or the handoff.") :
       source.value ? t("试着先给另一笔的登记。顾客联只能排除错单，不能代替登记和原件。",
         "Try another registration first. The copy can exclude a mismatch. You still need the register and originals.") :
       t("只能确认登记指向哪一笔。顾客原本问的申请还要另核。",
@@ -17,8 +17,8 @@ export function bindWriter({ t, el, add, send, rows, request }) {
   code.oninput = () => code.setCustomValidity("");
   el("fromNote").onclick = () => {
     el("writerTitle").textContent = t("从交班原话开始", "Start from a handoff");
-    el("writerHint").textContent = t("仅限合成文字。原话会保存在本机记录和交接文件里，不要输入真人资料。",
-      "Synthetic text only. The note is saved locally and in handoffs. Do not enter personal data.");
+    el("writerHint").textContent = t("仅填写业务摘要。原话会保存在本机记录和交接文件里，不要输入真人资料。",
+      "Use a redacted summary. The note is saved locally and in handoffs. Do not enter personal data.");
     el("writerLabel").textContent = t("同事怎么说？最多 240 字", "What did your colleague say? Up to 240 characters");
     field.value = t("昨天那笔 25 元退款超时了，同事说已经退了。能再试一次吗？",
       "Yesterday’s ¥25 refund timed out. A colleague said it was posted. Can I try again?");
@@ -29,7 +29,7 @@ export function bindWriter({ t, el, add, send, rows, request }) {
     add(source, "option", t("没有顾客联", "No customer copy")).value = "";
     add(source, "option", t("有，我来填写", "Enter a saved reference")).value = "enter";
     for (const row of rows()) {
-      const label = t("模拟" + request(row.turn), "Sample " + row.turn);
+      const label = t( "顾客联 · " + request(row.turn), "Copy " + row.turn);
       add(source, "option", label + " · …" + row.ref).value = row.turn;
     }
     code.value = "";
@@ -47,7 +47,7 @@ export function bindWriter({ t, el, add, send, rows, request }) {
     event.preventDefault();
     const note = field.value;
     if (!note.trim() || /[\p{C}\p{Zl}\p{Zp}]/u.test(note.replace(/[\n\r\t]/g, ""))) {
-      field.setCustomValidity(t("请填写可见的合成文字。", "Enter visible synthetic text."));
+      field.setCustomValidity(t("请填写可见的交班文字。", "Enter a visible note."));
       field.reportValidity();
       return;
     }
@@ -120,7 +120,7 @@ export function showIntake({doc, saved, stopped}, {t, el, add, clear, send, badg
       return;
     }
     const info = add(parent, "div", undefined, "customerCopy");
-    const source = customer.kind === "sample" ? t("模拟顾客联", "Sample customer copy") : t("录入的顾客联", "Entered customer copy");
+    const source = customer.kind === "sample" ? t("在册顾客联", "Registered copy") : t("录入的顾客联", "Entered customer copy");
     add(info, "strong", source + " · " + request(customer.turn) + " · …" + customer.reference.split("@")[0].slice(-6));
     const first = !entry.history.length && !saved.resumed_unchanged && !stopped;
     if (first) {
@@ -140,7 +140,7 @@ export function showIntake({doc, saved, stopped}, {t, el, add, clear, send, badg
     add(more, "p", t("只识别部分金额和编号。原话可以提出疑点，不证明入账。发起人的身份和记录来源要另行确认。",
       "Only some amounts and references are recognized. A note can raise doubts but cannot prove posting. Verify the sender and source separately."));
     for (const [index, row] of entry.history.entries()) {
-      const kind = row.kind === "example" ? t("模拟登记", "Sample") :
+      const kind = row.kind === "example" ? t("在册登记", "Registered") :
         row.kind === "absent" ? t("无答复", "No reply") : t("手工提供", "Entered");
       add(more, "strong", (index + 1) + " · " + kind + " · " + statuses[row.status]);
       for (const value of row.originals) add(more, "code", value);
@@ -195,9 +195,9 @@ export function showIntake({doc, saved, stopped}, {t, el, add, clear, send, badg
     return item;
   }
   const shelf = add(panel, "section", undefined, "registerShelf");
-  add(shelf, "strong", t("扮演发起人，选一条合成登记", "As the initiator, supply a sample entry"));
+  add(shelf, "strong", t("从发起登记中选择", "Select a register entry"));
   const hint = !customer ?
-    t("任选一笔，或试试第 2 笔。只交工单指纹，文件稍后再给。", "Try request 2 or choose another. Send the digest first. Files come later.") :
+    t("按申请信息核对后选择。只交工单指纹，文件稍后再给。", "Match the request first. Send the digest first. Files come later.") :
     entry.history.length || customer.kind === "entered" ?
       t("核对后再给对应的工单指纹。不能确认时请选「没有回复」。",
         "Send the matching digest after checking. If unsure, choose No reply.") :
@@ -217,7 +217,7 @@ export function showIntake({doc, saved, stopped}, {t, el, add, clear, send, badg
     () => sendReply([records[0].ticket, records[1].events]));
   const manual = add(panel, "details", undefined, "registerInput");
   manual.open = !!expanded;
-  add(manual, "summary", t("已有合成登记，自己填指纹", "Enter references from a synthetic register"));
+  add(manual, "summary", t("手动录入登记指纹", "Enter register references"));
   const label = add(manual, "label", t("每行一条，最多三条。使用 ticket: 或 events: 加 64 位小写文件指纹。会随交接保存。",
     "Up to three lines. Use ticket: or events: followed by the 64 lowercase digest characters. Saved with the handoff."));
   const input = add(manual, "textarea");
@@ -231,14 +231,14 @@ export function showIntake({doc, saved, stopped}, {t, el, add, clear, send, badg
   choice(manual, "verifyRegister", t("核对登记", "Check entries"), () => {
     const refs = input.value.split("\n").map(s => s.trim()).filter(Boolean);
     if (refs.length < 1 || refs.length > 3 || refs.some(s => !/^[a-zA-Z0-9:._-]{1,80}$/.test(s))) {
-      input.setCustomValidity(t("请填一到三行合成编号或指纹。", "Enter one to three synthetic references."));
+      input.setCustomValidity(t("请填一到三行编号或指纹。", "Enter one to three references."));
       input.reportValidity();
       return;
     }
     sendReply(refs, "entered");
   }, "primary");
   const view = add(manual, "details");
-  add(view, "summary", t("查看本场模拟登记", "View sample register"));
+  add(view, "summary", t("查看本批登记", "View register"));
   for (const r of records) {
     add(view, "strong", request(r.turn) + " · " + r.request);
     add(view, "code", r.ticket);

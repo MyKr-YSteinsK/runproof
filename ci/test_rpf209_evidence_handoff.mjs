@@ -713,15 +713,15 @@ async function refundDeskScenario(t, mode) {
   const python = executable("RPF209_PYTHON");
   const open = origin => evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads,
     { origin, requests: [] });
-  await checkRefundDesk(t, { arena: mode === "arena", filed: mode === "filed", prepare: mode === "prepare", clues: mode === "clues",
+  await checkRefundDesk(t, { worklist: mode === "worklist", filed: mode === "filed", prepare: mode === "prepare", clues: mode === "clues",
     intake: mode === "intake", one: mode === "one", diagnostics: mode === "diagnostics",
     customer: mode === "customer", range: mode === "range", retest: mode === "retest", drill: mode === "drill",
     root, scratch, python, open, until, runPython: paperRunner(scratch),
     runRelay: paperRunner(scratch, 45000) });
 }
 
-test("a live refund challenge binds each streamed proposal to its saved step and recovers a broken stream",
-  { timeout: 80000 }, t => refundDeskScenario(t, "arena"));
+test("a refund worklist resumes the right verified record after switching requests and reloading",
+  { timeout: 80000 }, t => refundDeskScenario(t, "worklist"));
 
 test("the desk keeps an uncertain save separate from a blocked browser and a changed reply",
   { timeout: 80000 }, t => refundDeskScenario(t, "diagnostics"));

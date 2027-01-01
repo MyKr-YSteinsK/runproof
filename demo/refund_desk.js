@@ -1,6 +1,5 @@
 import { showClues } from "./clues.js";
 import { createRetest } from "./retest.js";
-import { createArena } from "./arena.js";
 import { bindWriter, checkedCustomer, showIntake } from "./intake.js";
 const el = id => document.getElementById(id);
 const main = document.querySelector("main");
@@ -99,7 +98,7 @@ function archivePanel() {
       "Attempts · " + item.attempts + ". Files read · " + item.reads + ". Index reads · " + item.metadata_reads + "."));
     add(line, "code", t("本机收件记录", "Local receipt") + " · SHA-256\n" + item.receipt_sha256);
   }
-  const origin = setup ? t("启动时另建合成归档，读回核对了 " + setup + " 份文件。", "Sample setup read back " + setup + " copies. ") :
+  const origin = setup ? t("启动时另建本机归档，读回核对了 " + setup + " 份文件。", "Archive setup checked " + setup + " copies. ") :
     t("使用另行指定的本机登记。", "Using a separately supplied local index. ");
   add(panel, "p", origin + t("取件由保管工具处理，单独计数。交接文件能复核来件和调查，不含私有登记、授权或本机收件记录。",
     "The holder tool is counted separately. A handoff checks delivered evidence and decisions. The private index, grants and collection receipts stay here."), "small");
@@ -153,12 +152,12 @@ function ask(stage) {
   const role = ticket ? t("发起人", "Initiator") : t("维护者", "Operator");
   const kind = ticket ? t("原工单", "ticket") : t("事件文件", "event file");
   const index = 1 + doc.deliveries.filter(r => r.contact.to === owner).length;
-  badge(stage, t("Agent 正在等你交件", "Agent waiting for a file"), "warn");
+  badge(stage, t("等待补件", "Awaiting documents"), "warn");
   add(stage, "h2", t("请补交" + request(turn) + "的" + kind, "Request " + turn + " needs its " + kind));
   add(stage, "p", reason() + (index === 2 ?
     t("这是最后一次补问。没有匹配的原件，调查就停在这里。", " Last request. Without a match, the investigation stops here.") :
     t("查账前要对齐工单和事件文件。金额相同，可能属于不同订单。", " Match the ticket and events before checking the ledger. Several orders have the same amount.")));
-  text("holder", t("你来当" + role + "，交哪一份？", role + " · Which file will you send?"));
+  text("holder", t(role + " · 提交原件", role + " · Which file will you send?"));
   el("askCount").dataset.attempt = index;
   text("askCount", t("询问次数 ", "Ask ") + index + " / 2");
   const list = clear("choices");
@@ -176,8 +175,8 @@ function ask(stage) {
   text("tip", index === 2 ?
     t("核对退款单尾号的末六位。只交对应原件，不确定时可以拒绝提供。",
       "Match the last six characters of the request ID. If unsure, decline.") :
-    t("可选另一笔试试错件如何被拦截。只交所选请求的" + kind + "，不会操作退款。",
-      "Try another request to see how mismatched files are handled. This sends only its " + kind + ", never a refund."));
+    t("按退款单尾号核对来源。只交所选请求的" + kind + "，不会操作退款。",
+      "Check the request reference first. This sends only its " + kind + ", never a refund."));
 }
 
 function result(stage) {
@@ -208,7 +207,7 @@ function result(stage) {
       "The transaction committed with one matching receipt. Customer settlement remains unverified. Do not risk a duplicate payment."));
   }
   if (doc.excluded.length) add(stage, "p", t("另有错件被排除，须人工追查它来自哪一单。", "A mismatched file was set aside. Check its origin."), "small");
-  text("compareHeading", t("回到合成原案，模拟另外两种查法", "Simulate two other policies on the synthetic case"));
+  text("compareHeading", t("原始记录与两种策略对照", "Compare the record with two alternative policies"));
   const target = clear("alternates");
   const controls = [{result:doc.result, reads:doc.observed.reads}, ...doc.controls];
   const names = [t("本次 · 先查状态", "This run · State first"), t("先查回执", "Receipts first"), t("错误示例 · 空回执就重发", "Faulty · Retry on empty")];
@@ -224,8 +223,8 @@ function result(stage) {
     t("只看空回执会漏掉回滚证据。核验方拦下了错误提议，实际重发 0 次。", "Empty receipts alone miss the rollback. The verifier blocked the proposal. No refund was retried.") :
     !complete ? t("三种查法都收不齐原件，均在查账前停手。", "All three stopped before any ledger check.") :
     controls[1].reads.length > controls[0].reads.length ?
-    t("先查交易状态少读一次，三种查法都需要转人工。这里模拟重查原案，本次调查没有查过回执。",
-      "State first saved one read. All three still require review. This simulation uses the original case. The desk never read the receipts.") :
+    t("先查交易状态少读一次，三种查法都需要转人工。对照只重放原案，本次调查没有查过回执。",
+      "State first saved one read. All three still require review. The comparison uses the original case. The desk never read the receipts.") :
     t("这次三种查法结论相同，查询次数也相同。", "All three reached the same conclusion with the same number of reads."));
   original();
 }
@@ -318,6 +317,9 @@ function trail() {
       (tool ? "openJiuwen · " + tool.name : t("本机规则", "Local policy")) +
       t(" · 本步交给 Agent 的匿名问题", " · Anonymous question sent at this step"));
     add(detail, "pre", JSON.stringify(step.question, null, 2));
+    const readback = doc.steps[i + 1]?.question.view.observations[a];
+    add(detail, "p", t("本步提议与读回","Proposal and readback"));
+    add(detail, "pre", JSON.stringify({reply:step.reply, readback, tool}, null, 2));
     if (delivery?.file) {
       const expected = doc.expected[delivery.to === "operator" ? "events" : "ticket"];
       const label = t("登记 ", "Registered ") + expected.slice(0,12) +
@@ -406,7 +408,7 @@ function claimPanel(reset) {
     el("claimDetails").open = false;
     noteDownload = null;
   }
-  text("claimHeading", t("客服能这样答吗？选一句核对", "What can I tell the customer?"));
+  text("claimHeading", t("客服答复核对", "Customer response check"));
   const list = clear("claims");
   for (const [value, name] of Object.entries(claimNames)) {
     const label = add(list, "label");
@@ -520,7 +522,7 @@ function render(reset = false) {
   showNotice(notice);
   el("lost").hidden = !unconfirmed;
   if (unconfirmed) {
-    arena.invalidate();
+    clear("worklist"); clear("shiftBody");
     retest.reset();
     el("replyPlan")?.remove();
     main.hidden = el("stop").hidden = true;
@@ -535,9 +537,9 @@ function render(reset = false) {
   const count = saved.replayed.steps;
   retest.update(doc, saved, stopped, reset);
   const current = saved.engine === "openjiuwen" ? "openJiuwen" : "Python";
-  text("kicker", t("合成原案", "Synthetic case") + "  /  " +
+  text("kicker", t("退款运营", "Refund operations") + "  /  " +
     (count ? t("本轮用 ", "This round · ") : "") + current + t(" · 离线策略", " · Offline policy"));
-  text("heading", doc.route ? t("退款超时，还能再退一次吗？", "Refund timed out. Retry?") :
+  text("heading", doc.route ? t("退款异常调查", "Refund investigations") :
     t("交班说的，是哪笔退款？", "Which refund did they mean?"));
   const restored = saved.resumed_unchanged ?? (count > 0 && count === doc.steps.length);
   const history = t("接手时已复算 " + count + " 步。", "Rechecked " + count + " saved step" + (count === 1 ? ". " : "s. "));
@@ -557,7 +559,7 @@ function render(reset = false) {
   text("switch", bound ? t("另开不带顾客联的调查", "Start without a customer copy") :
     doc.intake ? t("另按序号开一轮", "Start separately by number") : t("换一笔或换材料", "Change case or files"));
   text("stop", t("结束", "End"));
-  text("title", t("换一种开局", "Change the opening"));
+  text("title", t("新建调查", "New investigation"));
   text("selectTurn", t("选择一笔 25 元退款", "Select a ¥25 refund"));
   text("selectStart", t("开始时有哪些材料？", "Which originals do you start with?"));
   text("switchInfo", bound ? t("新一轮只按序号查，原来的顾客联不会沿用。上一轮已单独保存。",
@@ -587,9 +589,10 @@ function render(reset = false) {
   archivePanel();
   if (doc.route) claimPanel(reset);
   trail();
-  arena.update(doc, saved, stopped);
-  text("boundary", t("本次启动新建 " + saved.attempts + " 笔合成退款。调查只查原案，不连支付系统，不调用云模型。当前第 " + saved.round + " 轮。",
-    "New synthetic refunds on launch · " + saved.attempts + ". Read-only investigation. No payment service or cloud model. Round " + saved.round + "."));
+  worklist();
+  shiftSummary(reset);
+  text("boundary", t( "本机工作区 · 只读查账，不发起支付。当前第 " + saved.round + " 轮。",
+     "Local workspace · Read-only reconciliation. No payments. Round " + saved.round + "."));
   main.hidden = false;
   el("stop").hidden = stopped;
 }
@@ -605,7 +608,8 @@ function toggle() {
   el("claimPanel").hidden = pending || unconfirmed || !doc?.route;
   el("busy").hidden = !pending;
   retest.busy(pending);
-  arena.lock(pending);
+  for (const item of el("worklist").querySelectorAll("button"))
+    item.disabled = pending || stopped || unconfirmed || item.getAttribute("aria-current") === "true" || saved.round >= saved.limit;
   el("more").hidden = pending || unconfirmed;
   el("transfer").hidden = unconfirmed || (stopped && !exported);
   el("transferReceipt").hidden = pending || !exported;
@@ -618,10 +622,10 @@ async function call(payload) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 60000);
   try {
-    const stream = arena.streaming(payload);
+    const stream = saved?.cases && ["begin","deliver"].includes(payload.op);
     const response = await fetch("/desk", {method:"POST", mode:"same-origin", cache:"no-store", credentials:"omit",
       headers:{"Content-Type":"application/json","X-Desk-Key":key, ...(stream ? {Accept:"application/x-ndjson"} : {})}, body:JSON.stringify(payload), signal:abort.signal});
-    if (stream && response.ok) return await arena.consume(response,payload);
+    if (stream && response.ok) return await consume(response,payload);
     const data = await response.json();
     if (response.status === 409) return data?.error === "CUSTOMER_REFERENCE" ? {wrongCustomer:true} : null;
     if (!response.ok) throw Error("desk");
@@ -669,7 +673,7 @@ async function saveHandoff(data) {
   // Keep only a receipt in the tab. A second export must check the current record again.
   exported = {name, sha:data.sha256, size:bytes.length, record:saved.pin};
   handoffPanel();
-  if (!arena.receipt(exported)) el("transferReceipt").scrollIntoView({block:"nearest"});
+  el("transferReceipt").scrollIntoView({block:"nearest"});
 }
 
 function copyable(parent, tag, value, title) {
@@ -703,8 +707,8 @@ function deskCommand(command) {
 function handoffPanel() {
   if (exported && exported.record !== saved.pin) exported = null;
   text("transferTitle", t("接手人没有原案？", "No case folder at the other end?"));
-  text("transferScope", t("完整交接包含全部 " + saved.rows.length + " 笔合成原件和本轮进度。只交给可信的复核人。",
-    "Includes all " + saved.rows.length + " synthetic requests and this round’s record. Share only with a trusted reviewer."));
+  text("transferScope", t("完整交接包含全部 " + saved.rows.length + " 笔退款原件和本轮进度。只交给可信的复核人。",
+    "Includes all " + saved.rows.length + " refund requests and this round’s record. Share only with a trusted reviewer."));
   text("bundle", t("下载完整交接", "Download full handoff"));
   const receipt = clear("transferReceipt");
   receipt.hidden = !exported;
@@ -737,7 +741,7 @@ function handoffPanel() {
     const study = add(receipt, "details");
     const range = doc.clues[0].one.use === "range";
     add(study, "summary", t("用这批原件比较四种提问方法", "Compare four ways to ask on this case"));
-    add(study, "p", t("只模拟如何找到第一份工单。24 条合成留言逐笔复用，不会修改调查、联网或重发退款。",
+    add(study, "p", t("复查首份工单的定位过程。24 条历史留言逐笔复用，不会修改调查、联网或重发退款。",
       "Replay 24 synthetic notes per request to find the first ticket. Offline. No changes or refund retries."));
     if (range) add(study, "p", t("含全部 8 种可答范围。模型采集中断，本组只比较离线方法。",
       "Covers all 8 permission sets. Model collection stopped. Offline methods only."));
@@ -754,6 +758,98 @@ function handoffPanel() {
   }
 }
 
+function worklist() {
+  const panel = clear("worklist");
+  panel.hidden = !saved.cases || stopped;
+  if (panel.hidden) return;
+  const title = add(panel,"div",undefined,"bar");
+  add(title,"h2",t("退款工单","Refund cases")).id = "workTitle";
+  add(title,"span",t("本次会话 · 切换保留进度","Session · Progress saved on switch"),"small");
+  const list = add(panel,"div",undefined,"caseList");
+  for (const row of saved.rows) {
+    const item = saved.cases.find(r => r.turn === row.turn);
+    const current = row.turn === doc.route.turn;
+    const b = add(list,"button");
+    b.type = "button";
+    b.dataset.case = row.turn;
+    b.setAttribute("aria-current",String(current));
+    add(b,"b",String(row.turn).padStart(2,"0"));
+    add(b,"small","…" + row.ref);
+    const state = !item ? t("待调查","Open") : !item.decision ? t("待补件","Waiting for files") :
+      item.decision === "hold" ? t("转人工","Escalate") : labels()[item.decision];
+    const note = item?.excluded ? t(" · 错件待查"," · Trace mismatch") :
+      item?.decision === "confirmed" ? t(" · 待核到账"," · Check settlement") : "";
+    add(b,"span",state + note).dataset.state = item?.review || item?.excluded ? "review" : item?.decision ? "ready" : "pending";
+    if (!current) b.onclick = () => send(item ? {op:"resume",turn:row.turn,pin:item.pin} :
+      {op:"begin",turn:row.turn,start:"ticket"});
+  }
+}
+
+function shiftSummary(reset) {
+  const panel = el("shiftSummary"), body = clear("shiftBody");
+  panel.hidden = !doc.route || !doc.result;
+  if (reset) panel.open = false;
+  if (panel.hidden) return;
+  text("shiftLabel",t("交班摘要","Handover summary"));
+  const word = name => saved.notes[name].item[t("zh","en")];
+  const lines = [t("退款调查","Refund investigation") + " · …" + saved.target,
+    el("stage").querySelector("h2").textContent,
+    ...[...el("observed").children].map(row=>row.firstChild.textContent + "  " + row.lastChild.textContent),
+    t("重发权限 · ","Retry authority · ") + word("retry").label + " · " + word("retry").next];
+  if (doc.result.decision === "confirmed") lines.push(word("settled").next);
+  if (doc.excluded.length) lines.push(t("待办 · 追查被排除的错件来源","Trace the excluded file to its source."));
+  if (disputed()) lines.push(t("先核对顾客所指的退款。","Confirm which refund the customer meant."));
+  lines.push(t("本机调查记录 SHA-256","Local record SHA-256") + " " + saved.pin);
+  copyable(body,"p",lines.join("\n"),t("复制交班摘要","Copy summary")).id = "shiftText";
+  add(body,"p",t("供内部交班。独立核验请另附完整交接和对应指纹。","For internal use. Attach the full handoff and its separate digest for independent verification."),"small");
+}
+
+async function consume(response, command) {
+  const check = ok => { if (!ok) throw Error("stream"); };
+  check(response.headers.get("Content-Type")?.startsWith("application/x-ndjson"));
+  const reader = response.body.getReader(), decode = new TextDecoder("utf-8",{fatal:true});
+  const offset = command.op === "begin" ? 0 : doc.steps.length;
+  const actions = [];
+  let buffer = "", end;
+  function line(raw) {
+    const event = JSON.parse(raw);
+    check(!end);
+    if (event.saved || event.rejected) {
+      check(Object.keys(event).length === 1);
+      end = event;
+      return;
+    }
+    check(Object.keys(event).length === 2 && event.step === offset + actions.length + 1 &&
+      event.step <= 7 && typeof event.action === "string" && Object.hasOwn(labels(),event.action));
+    actions.push(event.action);
+    text("liveStep",t("Agent 提议 · ","Agent proposal · ") + event.step + " · " + labels()[event.action] +
+      t(" · 正在核验"," · Checking"));
+  }
+  for (;;) {
+    const {done,value} = await reader.read();
+    buffer += decode.decode(value,{stream:!done});
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const row of lines) line(row);
+    if (done) break;
+  }
+  check(!buffer && end);
+  if (end.rejected && !actions.length) return null;
+  const data = end.saved;
+  check(actions.length && data);
+  await verifyBytes(data.record,data.pin);
+  const next = JSON.parse(data.record);
+  check(next.case_sha256 === doc.case_sha256 && next.steps.length === offset + actions.length &&
+    actions.every((action,i) => next.steps[i+offset].reply.action === action));
+  if (command.op === "begin") {
+    check(data.round === saved.round + 1 && next.route.turn === command.turn && next.route.start === command.start);
+  } else {
+    check(data.round === saved.round && next.route.nonce === doc.route.nonce &&
+      next.route.turn === doc.route.turn && next.route.answers.at(-1)?.item === command.item &&
+      JSON.stringify(next.steps.slice(0,offset)) === JSON.stringify(doc.steps));
+  }
+  return data;
+}
 function showProgress(op) {
   const message = op === "sync" ? t("正在只读核对进度", "Reading the saved record")
     : op === "retest" ? t("正在复测这份调查", "Replaying this investigation")
@@ -765,6 +861,7 @@ function showProgress(op) {
   el("busy").classList.toggle("transient", Boolean(saved));
   const clock = add(el("busy"), "span", "");
   clock.setAttribute("aria-hidden", "true");
+  add(el("busy"),"span").id = "liveStep";
   return setInterval(() => {
     clock.textContent = " · " + Math.floor((performance.now() - started) / 1000) + " s";
   }, 1000);
@@ -815,6 +912,8 @@ async function send(command) {
     const prev = saved;
     const recovering = unconfirmed;
     const next = JSON.parse(data.record);
+    if (!conflict && command.op === "resume" && (data.pin !== command.pin ||
+        next.route?.turn !== command.turn || next.case_sha256 !== doc.case_sha256)) throw Error("record");
     data.notes = await checkedNotes(data, next);
     doc = next;
     saved = data;
@@ -826,7 +925,7 @@ async function send(command) {
     if (conflict || (command.op === "sync" && (recovering || prev))) {
       showNotice(wrongCustomer ? "customer" : conflict ? "stale" : prev && prev.pin !== saved.pin ? "changed" : "checked");
       el("notice").scrollIntoView({block:"nearest"});
-    } else if (prev && !arena.focus()) {
+    } else if (prev) {
       el("focus").focus({preventScroll:true});
       if (el("focus").getBoundingClientRect().top < 0) main.scrollIntoView({block:"start"});
     }
@@ -845,7 +944,6 @@ async function send(command) {
   }
 }
 
-const arena = createArena({el, add, clear, t, money, labels, send, stepTool, verifyBytes, exported:() => exported});
 const retest = createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
   downloadFile, copyable, deskCommand, handoffPanel});
 el("appearance").onclick = () => {

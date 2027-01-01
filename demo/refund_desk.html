@@ -6,7 +6,6 @@
 <title>RunProof · 退款调查 / Refund desk</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/desk.css">
-<link rel="stylesheet" href="/arena.css">
 <script type="module" src="/desk.js"></script>
 </head>
 <body>
@@ -28,7 +27,6 @@
   </section>
   <div id="busy" role="status" aria-live="polite">正在连接本机调查… / Opening the local desk…</div>
   <main hidden>
-    <section id="arena" tabindex="-1" aria-labelledby="arenaTitle" hidden></section>
     <div class="intro">
       <div>
         <div class="eyebrow" id="kicker"></div>
@@ -36,10 +34,10 @@
         <p id="resumed" hidden></p>
       </div>
       <div class="actions">
-        <button id="arenaEnter" hidden></button>
         <button id="fromNote"></button><button id="repeat"></button><button id="switch"></button>
       </div>
     </div>
+    <nav id="worklist" aria-labelledby="workTitle" hidden></nav>
     <div class="workspace">
       <aside id="intakeCard" hidden></aside>
       <aside id="caseCard">
@@ -58,21 +56,10 @@
       <article tabindex="-1" id="focus">
         <div id="intake" aria-live="polite" hidden></div>
         <div id="stage" aria-live="polite"></div>
-        <button type="button" id="duelLaunch" aria-haspopup="dialog" aria-controls="duelPanel" hidden>
-          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M3 16h7c7 0 5-10 12-10h3M10 16c7 0 5 10 12 10h3"/>
-            <circle cx="27" cy="6" r="2.6"/><circle cx="27" cy="26" r="2.6"/>
-          </svg>
-          <span><strong id="duelName"></strong><span id="duelNote"></span></span>
-          <b aria-hidden="true">→</b>
-        </button>
-        <div class="review-tools">
-          <button type="button" id="openLab" hidden></button>
-          <button type="button" id="openCoach" hidden></button>
-          <button type="button" id="openContext" hidden></button>
-          <button type="button" id="openReply" hidden></button>
-          <button type="button" id="tryAgent" hidden></button>
-        </div>
+        <details id="shiftSummary" hidden>
+          <summary id="shiftLabel"></summary>
+          <div id="shiftBody"></div>
+        </details>
         <div id="clueBox" hidden></div>
         <div id="handover">
           <div class="bar"><h3 id="holder"></h3><span id="askCount" class="small"></span></div>
@@ -107,6 +94,21 @@
           <details id="archive"><summary id="original"></summary><div id="facts"></div></details>
         </section>
         <section id="filed" aria-live="polite" hidden></section>
+        <button type="button" id="duelLaunch" aria-haspopup="dialog" aria-controls="duelPanel" hidden>
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 16h7c7 0 5-10 12-10h3M10 16c7 0 5 10 12 10h3"/>
+            <circle cx="27" cy="6" r="2.6"/><circle cx="27" cy="26" r="2.6"/>
+          </svg>
+          <span><strong id="duelName"></strong><span id="duelNote"></span></span>
+          <b aria-hidden="true">→</b>
+        </button>
+        <div class="review-tools">
+          <button type="button" id="openLab" hidden></button>
+          <button type="button" id="openCoach" hidden></button>
+          <button type="button" id="openContext" hidden></button>
+          <button type="button" id="openReply" hidden></button>
+          <button type="button" id="tryAgent" hidden></button>
+        </div>
       </article>
     </div>
     <section class="record">

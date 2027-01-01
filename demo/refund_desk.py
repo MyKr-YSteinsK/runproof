@@ -49,7 +49,6 @@ def arguments(modes):
         cmd.add_argument("--sdk-python", action=io.Once, type=Path, help="verified local openJiuwen only")
         cmd.add_argument("--out", required=cmd is prep, action=io.Once, type=Path,
                          help="new folder under .local for immutable records")
-    serve.add_argument("--arena", action="store_true", help="open the interactive refund challenge when available")
     serve.add_argument("--resume", action=io.Once, nargs=2, metavar=("RECORD", "SHA256"))
     holders = serve.add_mutually_exclusive_group()
     holders.add_argument("--sample-archive", action="store_true",
@@ -117,6 +116,7 @@ class Board:
         self.rounds, self.stopped = 0, False
         self.path = self.doc = self.pin = None
         self.replayed_steps = self.replayed_calls = 0
+        self.cases = {}  # Only this desk's own latest ordinary record for each refund.
         self.resumed_pin = None
         self.pair, self.checkpoints = pair, checkpoints or recovery.Checkpoints(args)
 
@@ -141,6 +141,12 @@ class Board:
         io.write_new(file, raw)
         need(files.read(file, desk.LIMIT) == raw, "RECORD_CHANGED")
         self.doc, self.path, self.pin = doc, file, pin
+        if self.ordinary():
+            turn = doc["route"]["turn"]
+            self.cases[turn] = (file, pin, doc["result"], len(doc["excluded"]))
+        elif doc["route"] and doc.get("clues") and "intake" not in doc:
+            # Never resume the point before an applicant was contacted.
+            self.cases.pop(doc["route"]["turn"], None)
         self.checkpoints.remember("record", self.commands(), self.check)
         if not self.args.json:
             print(file, self.pin, sep="\n", flush=True)
@@ -149,11 +155,17 @@ class Board:
     def commands(self):
         return recovery.commands(self.pair, (self.path, self.pin), self.for_request)
 
+    def ordinary(self):
+        return (not self.archive and not self.for_request and self.doc["route"] is not None
+                and "intake" not in self.doc and not self.doc.get("clues"))
+
     def snapshot(self):
         route = self.doc["route"]
         cue = {"request_checked": True} if self.for_request else {}
-        if getattr(self.args, "arena", False):
-            cue["arena"] = True
+        if self.ordinary():
+            cue["cases"] = [{"turn": turn, "pin": pin, "decision": result and result["decision"],
+                             "review": bool(result and result["review"]), "excluded": excluded}
+                            for turn, (_, pin, result, excluded) in sorted(self.cases.items())]
         active = desk.clues.pending(self.doc)
         if self.doc["waiting"] and not self.archive and not self.doc.get("clues"):
             cue["question_options"] = desk.clues.options(self.case, self.doc)
@@ -262,7 +274,7 @@ class Board:
             self.check()
             return self.snapshot()
         op = data.get("op")
-        accept(op in ("begin", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
+        accept(op in ("begin", "resume", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
                       "one", "range", "intake", "register", "retest"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
         if op == "retest":
@@ -293,7 +305,7 @@ class Board:
                 raise server.Rejected("RETEST_INPUT") from exc
             self.check()
             return result
-        accept(not self.for_request or op not in ("begin", "intake"), "FIXED_REQUEST")
+        accept(not self.for_request or op not in ("begin", "resume", "intake"), "FIXED_REQUEST")
         if op in ("intake", "register"):
             return self.registration(data)
         if op == "collect":
@@ -311,6 +323,24 @@ class Board:
             accept(set(data) == {"op", "expect"})
             self.stopped = True
             return {"stopped": True}
+        if op == "resume":
+            accept(self.ordinary() and set(data) == {"op", "expect", "turn", "pin"})
+            turn = data["turn"]
+            accept(type(turn) is int and turn != self.doc["route"]["turn"] and turn in self.cases)
+            accept(self.rounds < MAX_ROUNDS, "ROUND_LIMIT")
+            path, pin, _, _ = self.cases[turn]
+            accept(data["pin"] == pin, "STALE_RECORD")
+            self.check()
+            try:
+                raw = files.read(path, desk.LIMIT)
+                accept(sha256(raw).hexdigest() == pin, "STALE_RECORD")
+                verified = desk.verify(self.case, strict(raw))
+                accept(verified["route"]["turn"] == turn and canonical(verified) == raw)
+            except (ValueError, OSError) as exc:
+                raise server.Rejected("STALE_RECORD") from exc
+            self.check()
+            # A continuation owns a new save location. Never append to the earlier round.
+            return self.publish(verified, new=True, resumed=True)
         if op == "begin":
             accept(set(data) == {"op", "turn", "start", "expect"})
             turn = data["turn"]
