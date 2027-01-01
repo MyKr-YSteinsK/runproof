@@ -6,6 +6,8 @@
 
 [练习和操作](../project/REFUND_JOIN.md) · [结果与边界](../project/STAGE_CLOSEOUT.md#同事分头补件后先查哪一笔) · [RPF-675 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/564)
 
+原提交 `844794c2cd91c23400b4e47782cf1514c49f7f09` 的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53082012914/job/164373737064)超时。取消原因见本轮目录的 `cancelled-annotations-01.json`。修复前后的测试清单见 `python-final.json` 与 `fix-python-final.json`。原有 1,892 项 Python 测试逐项保留，新增两项核对分组和检出版本。最终提交及各组实际日志以 `delivery.json` 和 Issue 回执为准。
+
 本机材料在 `.local/rpf-675/rev-1-20270101/`。实际收到其他材料时，请另行取得对应指纹。以下命令只核对本轮三笔练习，退出 2 代表仍有待办。核对后打开同目录的 `index.html`，逐份切换看遗漏一份会怎样。
 
 ```sh

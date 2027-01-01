@@ -3490,6 +3490,10 @@ mvn -q -B test package -f control-plane/pom.xml
 
 ## CI 和交付
 
+在同一次 RPF-100 Local Product 运行里，先看四个 `checks` 作业。主 Python 测试和社区插件在 `python`，网页构建、网页测试和浏览器在 `browser`，退款用例分在 `refunds` 和 `refunds_b`。各组分别检出同一提交，单个作业限时 15 分钟。任一组失败后，其他组会继续留下各自的日志。
+
+四组全部成功后，`product` 逐组比对提交号，通过才核对文档、冻结样例和历史归档。出现 `Incomplete product results or different source revisions` 时，核对四组的 `Record successful checkout` 和汇总作业的检出号。复跑时选择完整工作流，交付时核对同一尝试的全部结果。本地直接运行 `ci/run_product_checks.py` 并附上工作流的模块清单，仍能一次跑四组主测试。网页构建、插件和归档等独立步骤见[产品工作流](../../.github/workflows/rpf-100-product.yml)。
+
 普通授权交付沿用 `main` 及 scoped commit/push。检查 GitHub 身份和目标远端，核对推送可能触发的工作流，推送后读回 SHA、关键文件和运行状态。Canonical Gate 是发行证据，失败时保留状态与 required coverage。旧手动 Provider 或 conformance workflow 有独立授权和预算，任何一轮的旧配置不自动续用。
 
 **Windows 连跑测试时出现 GIT_SOURCE**　若单独运行能读取提交，而模拟托管环境后子进程提示 `missing config value GIT_CONFIG_VALUE_0`，先在同一测试进程前后用 `git rev-parse --verify HEAD` 对照。RPF-497 复现了 `patch.dict(os.environ, ...)` 退出时清空再恢复环境，Windows 原生子进程丢失空值的问题。只验证进程内读取时，替换测试用的环境映射即可。需要传给子进程时显式传入独立的 `env`。无需修改全局 Git 配置或放宽工作流指纹。

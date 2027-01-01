@@ -2,6 +2,8 @@
 
 **2027-01-01 · [RPF-675](https://github.com/MyKr-YSteinsK/runproof/issues/564) 接班人能核对同一批退款的多份补件报告。** 两人分别补到一份文件，下一问从申请 02 变成申请 01。逐份查看遗漏一份会怎样。02 的早先错件和 03 的读回失败仍要查。[合并与独立复核](REFUND_JOIN.md) · [结果与限制](STAGE_CLOSEOUT.md#同事分头补件后先查哪一笔)
 
+首轮[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53082012914/job/164373737064)在 15 分钟时超时。现在四组检查分开运行、各自保留日志，汇总时核对四组是否全通过且检出相同提交。[如何核对](../项目源文件/RUNBOOK.md#ci-和交付) · [本轮结果](https://github.com/MyKr-YSteinsK/runproof/issues/564)
+
 ## 当前能做什么
 
 **第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔。点「整场复测与接手」→「回执后查交易」→ 第 4 步，模拟答复前断线。再换「记忆干扰」，看同一处的错误提议。[逐步操作](REFUND_DESK.md#第一次试) · [去掉前文再问](REFUND_CONTEXT.md) · [换版复测](REFUND_RETEST.md#在网页试一次)

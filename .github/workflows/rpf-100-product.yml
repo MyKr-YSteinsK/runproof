@@ -31,13 +31,22 @@ on:
 permissions:
   contents: read
 jobs:
-  product:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [python, browser, refunds, refunds_b]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      python: ${{ steps.receipt.outputs.python }}
+      browser: ${{ steps.receipt.outputs.browser }}
+      refunds: ${{ steps.receipt.outputs.refunds }}
+      refunds_b: ${{ steps.receipt.outputs.refunds_b }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          # The Golden Demo verifies that its frozen source commit exists.
+          # Each worker tests its own checkout, with the complete history.
           fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -53,18 +62,22 @@ jobs:
           python -I -S -m compileall -q --invalidation-mode checked-hash
           runtime/runproof_runtime integrations/config_center integrations/openjiuwen integrations/jiuwenswarm demo
       - name: Check pinned community plugins and combined decisions
+        if: matrix.suite == 'python'
         run: |
           python -I -S -B -X utf8 community/openjiuwen/verify.py --plugins
           python -I -S -B -X utf8 community/openjiuwen/test_handover.py -v
           python -I -S -B -X utf8 community/openjiuwen/test_joint_check.py -v
-      - run: node --test ci/test_rpf113_competition_server.mjs
-      - run: npm ci
-      - run: npm test
-      - run: npm run build -- --outDir .local/rpf-100-product/ci-build
-      - name: Verify saved investigation handoff in the browser
-        # The built site is read-only. Browser profiles and Python fixtures use separate temp directories.
+      - if: matrix.suite == 'browser'
+        run: node --test ci/test_rpf113_competition_server.mjs
+      - if: matrix.suite == 'browser'
+        run: npm ci
+      - if: matrix.suite == 'browser'
+        run: npm test
+      - if: matrix.suite == 'browser'
+        run: npm run build -- --outDir .local/rpf-100-product/ci-build
+      - name: Run product suite
         run: >-
-          python -I -S -B ci/run_product_checks.py
+          python -I -S -B ci/run_product_checks.py --suite ${{ matrix.suite }}
           ci.test_control_plane_client_transport runtime.tests.test_control_plane_client
           runtime.tests.test_durable_worker ci.test_agent_registration ci.test_public_docs
           integrations.jiuwenswarm.tests.test_saved_request
@@ -86,6 +99,36 @@ jobs:
           ci.test_refund_case ci.test_evidence_desk ci.test_evidence_reply
           ci.test_shift ci.test_shift_review ci.test_shift_cli ci.test_shift_web
           ci.test_shift_matrix ci.test_shift_roster ci.test_shift_followup ci.test_shift_continuity ci.test_shift_split ci.test_shift_resume
+      - name: Record successful checkout
+        id: receipt
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          head=$(git rev-parse HEAD)
+          test "$head" = "$GITHUB_SHA"
+          echo "$SUITE=$head" >> "$GITHUB_OUTPUT"
+
+  product:
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require successful product suites
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: test "$RESULT" = success
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # The Golden Demo verifies that its frozen source commit exists.
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Verify all four checkouts before reviewing the archive
+        env:
+          PRODUCT_CHECKOUTS: ${{ toJSON(needs.checks.outputs) }}
+        run: python -I -S -B ci/run_product_checks.py --verify-receipts
       - run: python -B ci/verify-public-docs.py
       - run: python -B runtime/verify-reviewed-artifacts.py
       - run: python -B demo/verify-golden-demo.py --root . --json

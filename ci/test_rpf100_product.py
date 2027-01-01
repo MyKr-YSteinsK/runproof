@@ -1,7 +1,8 @@
 """RPF-100 isolated local conformance tests. No Provider or old owners."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from http.client import HTTPConnection
+import io
 import json
 import os
 import sqlite3
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import MODE, canonical, decide, digest, strict
@@ -18,6 +20,52 @@ from runtime.runproof_runtime.effectwitness.product_local_verify import verify
 
 
 class ProductRunnerTests(unittest.TestCase):
+    def test_ci_workers_run_the_same_commands_as_the_local_check_and_propagate_errors(self):
+        from ci import run_product_checks as runner
+
+        modules = ["ci.test_rpf100_product", "ci.test_refund_case"]
+        env = {"RPF209_BROWSER": "isolated"}
+        with (patch.object(runner, "browser_environment", return_value=env),
+              patch.object(runner, "run_suites", return_value=0) as local,
+              patch.object(runner.subprocess, "call") as run, redirect_stdout(io.StringIO())):
+            self.assertEqual(runner.main(modules), 0)
+            python, browser, browser_env, first, second = local.call_args.args
+            self.assertEqual(browser_env, env)
+            self.assertEqual(python, [sys.executable, "-B", "-m", "unittest", "-v", modules[0]])
+            self.assertEqual(browser, ["node", "--test", "ci/test_rpf209_evidence_handoff.mjs"])
+            for name, expected in zip(runner.SUITES, [python, browser, first, second], strict=True):
+                for code in (0, 7, -9):
+                    run.reset_mock()
+                    run.return_value = code
+                    with self.subTest(name=name, code=code):
+                        self.assertEqual(runner.main(["--suite", name, *modules]), int(code != 0))
+                        run.assert_called_once_with(expected, env=env if name == "browser" else None)
+            run.reset_mock()
+            for args in ([], ["wrong", *modules], ["python", modules[0]], ["browser", *modules, modules[1]]):
+                with self.assertRaises(SystemExit):
+                    runner.main(["--suite", *args])
+            run.assert_not_called()
+            local.assert_called_once()
+
+    def test_product_needs_each_checkout_and_rejects_missing_or_different_revisions(self):
+        from ci.run_product_checks import SUITES, verify_receipts
+
+        expected = "a" * 40
+        good = dict.fromkeys(("python", "browser", "refunds", "refunds_b"), expected)
+        self.assertEqual(tuple(good), SUITES)
+        with redirect_stdout(io.StringIO()):
+            verify_receipts(expected, dict(reversed(good.items())))
+        for name in SUITES:
+            subset = good.copy()
+            del subset[name]
+            for receipts in (subset, {**subset, name: ""}, {**subset, name: "b" * 40}):
+                with self.subTest(name=name, receipts=receipts), self.assertRaises(ValueError):
+                    verify_receipts(expected, receipts)
+        with self.assertRaises(ValueError):
+            verify_receipts(expected, {**good, "other": expected})
+        with self.assertRaises(ValueError):
+            verify_receipts("", dict.fromkeys(good, ""))
+
     def test_refund_suite_stays_intact_and_every_other_module_keeps_its_place(self):
         from ci.run_product_checks import split_modules
         refund = "ci.test_refund_case"
