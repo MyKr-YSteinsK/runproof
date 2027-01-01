@@ -8,6 +8,7 @@ from integrations.openjiuwen.inquiry.sources import canonical, digest, fields, n
 
 SCHEMA = "runproof-refund-worklist/v1"
 MAX_RECORDS = 256
+BATCH_LIMIT = 12
 LIMIT = (MAX_RECORDS + 1) * desk.LIMIT
 
 
@@ -51,6 +52,30 @@ def validate_step(latest, doc):
     latest[turn] = doc
 
 
+def selection(turns, size):
+    return (type(turns) is list and 1 <= len(turns) <= BATCH_LIMIT
+            and all(type(n) is int and 1 <= n <= size for n in turns)
+            and len(set(turns)) == len(turns))
+
+
+def validate_batch(batch, records, size):
+    # The summary has no findings of its own. It points into a contiguous run
+    # of independently replayed investigations and names the unstarted tail.
+    fields(batch, "turns", "offset", "done", "cancelled")
+    turns, offset, done = batch["turns"], batch["offset"], batch["done"]
+    need(selection(turns, size) and type(offset) is int and type(done) is int
+         and offset >= 1 and 1 <= done <= len(turns) and offset + done <= len(records)
+         and type(batch["cancelled"]) is bool and not (batch["cancelled"] and done == len(turns)),
+         "BATCH_POSITION")
+    need(not any(r["route"]["turn"] in turns for r in records[:offset]), "BATCH_OVERLAP")
+    for i, turn in enumerate(turns[:done]):
+        doc = records[offset + i]
+        need(doc["route"]["turn"] == turn and doc["route"]["start"] == "both"
+             and not doc["deliveries"] and doc["result"] and not doc["excluded"], "BATCH_RECORD")
+    if done < len(turns) and not batch["cancelled"]:
+        need(offset + done == len(records), "BATCH_GAP")
+
+
 class Worklist:
     def __init__(self, root, pin, sdk):
         self.root, self.pin, self.sdk = root, pin, sdk
@@ -59,6 +84,11 @@ class Worklist:
         self.state = root / "worklist.json"
         self.pending = root / "worklist.pending"
         self.records, self.raw, self.revision = [], None, 0
+        self.batch = None
+
+    def running(self):
+        b = self.batch
+        return bool(b and not b["cancelled"] and b["done"] < len(b["turns"]))
 
     def check(self):
         handoff.unchanged((self.opening, self.pin))
@@ -70,7 +100,8 @@ class Worklist:
         packet = strict(raw)
         fields(packet, "snapshot", "sha256")
         data = packet["snapshot"]
-        fields(data, "schema", "opening", "revision", "active", "records")
+        extra = ("batch",) if board.orders and isinstance(data, dict) and "batch" in data else ()
+        fields(data, "schema", "opening", "revision", "active", "records", *extra)
         need(canonical(packet) == raw and digest(data) == packet["sha256"] and data["schema"] == SCHEMA
              and data["opening"] == self.pin, "WORKLIST_CHANGED")
         records, active, revision = data["records"], data["active"], data["revision"]
@@ -82,6 +113,10 @@ class Worklist:
             need(len(canonical(doc)) <= desk.LIMIT, "DESK_SIZE")
             validate_step(latest, desk.verify(board.case, doc))
         need(active in latest, "WORKLIST_POSITION")
+        if extra:
+            validate_batch(data["batch"], records, len(board.case.rows))
+            self.batch = data["batch"]
+            need(not self.running() or active == records[-1]["route"]["turn"], "BATCH_POSITION")
         self.records, self.raw, self.revision = records, raw, revision
         self.check()
         for turn, doc in latest.items():
@@ -92,7 +127,7 @@ class Worklist:
                 board.cases[turn] = (file, digest(doc), doc["result"], len(doc["excluded"]))
         return latest[active]
 
-    def save(self, board, switch):
+    def save(self, board, switch, batch=None):
         doc = board.doc
         ordinary(doc)
         if self.pin is None:
@@ -104,6 +139,11 @@ class Worklist:
         need(len(records) <= self.limit, "WORKLIST_FULL")
         snapshot = dict(schema=SCHEMA, opening=self.pin, revision=self.revision + 1,
                         active=doc["route"]["turn"], records=records)
+        if batch is None:
+            batch = self.batch
+        if batch:
+            validate_batch(batch, records, len(board.case.rows))
+            snapshot["batch"] = batch
         raw = canonical(dict(snapshot=snapshot, sha256=digest(snapshot)))
         need(len(raw) <= LIMIT, "WORKLIST_FULL")
         # Exclusive creation serializes writers. Compare again while holding the
@@ -122,6 +162,7 @@ class Worklist:
         need(files.read(self.pending, LIMIT) == raw, "WORKLIST_CHANGED")
         os.replace(self.pending, self.state)
         self.raw, self.records, self.revision = raw, records, self.revision + 1
+        self.batch = batch
         self.check()
 
     def command(self):
@@ -135,4 +176,10 @@ class Worklist:
                 history.append(dict(pin=digest(doc), deliveries=len(doc["deliveries"]),
                                     reads=len(doc["observed"]["reads"]), excluded=len(doc["excluded"]),
                                     decision=doc["result"] and doc["result"]["decision"]))
-        return dict(resume=self.command(), history=history, remaining=self.limit - len(self.records))
+        result = dict(resume=self.command(), history=history, remaining=self.limit - len(self.records),
+                      revision=self.revision)
+        if b := self.batch:
+            reports = [dict(pin=digest(r), decision=r["result"]["decision"], reads=len(r["observed"]["reads"]))
+                       for r in self.records[b["offset"]:b["offset"] + b["done"]]]
+            result["batch"] = dict(turns=b["turns"][:], reports=reports, cancelled=b["cancelled"])
+        return result

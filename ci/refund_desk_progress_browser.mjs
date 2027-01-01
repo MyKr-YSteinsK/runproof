@@ -26,6 +26,49 @@ export async function checkOrders({ page, evaluate, click, until, label, text, m
   assert.match(await text("stage"),/增加 0\.01 元/);
   await hit("#bundle");
   await until("order handoff",async ()=>(await text("transferReceipt")).includes("desk-check"));
+  await hit("#orderLocate");
+  await hit("#batchPreview");
+  assert.equal(await evaluate("document.querySelectorAll('.batchPreview code').length"),12);
+  await evaluate(`(()=>{
+    for(const [id,value] of [["channel","wechat"],["priority","urgent"]]){
+      const select=document.getElementById("order-"+id);
+      select.value=value;
+      select.dispatchEvent(new Event("change"));
+    }
+    const original=window.fetch;
+    window.turns=[];
+    window.fetch=async(...args)=>{
+      const cmd=JSON.parse(args[1].body);
+      const res=await original(...args);
+      if(cmd.op==="batch"){
+        turns.push(cmd.turns[cmd.index]);
+        if(turns.length===2){await res.text();throw Error("lost response");}
+      }
+      return res;
+    };
+  })()`);
+  assert.match(await text("batchPreview"),/7 笔.*37661\.02/);
+  await hit("#batchPreview");
+  await hit("#batchStart");
+  await until("lost batch response",()=>evaluate("!document.getElementById('lost').hidden"));
+  await hit("#readback");
+  await until("saved prefix",()=>evaluate("!!document.getElementById('batchResume')"));
+  assert.match(await text("batchStatus"),/2 \/ 7/);
+  assert.deepEqual(await evaluate("window.turns"),[20,25]);
+  await hit("#batchResume");
+  await until("batch completed",()=>evaluate("!!document.querySelector('[data-report]')"),45000);
+  assert.deepEqual(await evaluate("window.turns"),[20,25,31,76,97,144,204]);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.batchTotals b'),n=>n.textContent)"),
+    ["¥9716.20","¥19074.69","¥8870.13"]);
+  await move('[data-report="20"]');
+  assert.equal(await text("amount"),"3622.10");
+  await hit("#orderLocate");
+  await search("SO2612030240");
+  assert.match(await text("batchStatus"),/最近一批.*7 \/ 7/);
+  assert.match(await text("orderCount"),/^1 \/ 240/);
+  assert.equal(await evaluate("!!document.getElementById('batchStart')"),false);
+  await move('[data-case="240"]');
+  console.log("RPF-684 filtered batch, lost response, seven orders once, totals and drilldown");
   await hit("#lang");
   await page("Emulation.setDeviceMetricsOverride",{width:320,height:850,deviceScaleFactor:1,mobile:false});
   assert.match(await text("stage"),/increased by ¥0\.01/);

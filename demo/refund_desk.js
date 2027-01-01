@@ -645,6 +645,12 @@ function toggle() {
     }
   }
   if (el("orderSearch")) el("orderSearch").disabled = pending || stopped || unconfirmed;
+  const batch = saved?.worklist?.batch;
+  if (batch && !batch.cancelled && batch.reports.length < batch.turns.length) {
+    for (const item of document.querySelectorAll("#repeat,#switch,#begin,#handover button,[data-case]"))
+      item.disabled = true;
+  }
+  if (el("batchPause")) el("batchPause").disabled = !runner || runner.pause;
   el("more").hidden = pending || unconfirmed;
   el("transfer").hidden = unconfirmed || (stopped && !exported);
   el("transferReceipt").hidden = pending || !exported;
@@ -793,6 +799,23 @@ function handoffPanel() {
   }
 }
 
+let runner = null;
+async function investigate(turns, index) {
+  if (runner || pending || stopped || unconfirmed) return;
+  runner = {pause:false};
+  worklist();
+  try {
+    for (; index < turns.length && !runner.pause; index++) {
+      const ok = await send({op:"batch", turns, index, revision:saved.worklist.revision});
+      if (!ok) break;
+    }
+  } finally {
+    runner = null;
+    if (!unconfirmed) worklist();
+    toggle();
+  }
+}
+
 function worklist() {
   const panel = clear("worklist");
   panel.hidden = !saved.cases || stopped;
@@ -802,7 +825,7 @@ function worklist() {
   add(title,"span",saved.worklist ? t("已保存到本机","Saved locally") :
     t("本次会话 · 切换保留进度","Session · Progress saved on switch"),"small");
   if (saved.orders) {
-    ordersPanel(panel,saved,doc.route.turn,{add,t,money,send});
+    ordersPanel(panel,saved,doc.route.turn,{add,t,money,send,investigate,runner});
     if (saved.worklist) savedHistory(panel,saved.worklist);
     return;
   }
@@ -976,6 +999,17 @@ async function send(command) {
     const prev = saved;
     const recovering = unconfirmed;
     const next = JSON.parse(data.record);
+    if (!conflict && ["batch","cancel_batch"].includes(command.op)) {
+      const b = data.worklist?.batch;
+      const cancel = command.op === "cancel_batch";
+      if (!b || data.worklist.revision !== command.revision+1 || b.cancelled !== cancel ||
+          JSON.stringify(b.turns) !== JSON.stringify(command.turns) ||
+          b.reports.length !== command.index + (cancel ? 0 : 1) || next.case_sha256 !== doc.case_sha256 ||
+          JSON.stringify(b.reports.slice(0,command.index)) !== JSON.stringify(command.index ? saved.worklist.batch.reports : []) ||
+          (cancel ? data.pin !== expect : next.route?.turn !== command.turns[command.index] ||
+            next.route.start !== "both" || !next.result || b.reports.at(-1).pin !== data.pin ||
+            b.reports.at(-1).decision !== next.result.decision)) throw Error("record");
+    }
     if (!conflict && command.op === "resume" && (data.pin !== command.pin ||
         next.route?.turn !== command.turn || next.case_sha256 !== doc.case_sha256)) throw Error("record");
     data.notes = await checkedNotes(data, next);
@@ -989,10 +1023,11 @@ async function send(command) {
     if (conflict || (command.op === "sync" && (recovering || prev))) {
       showNotice(wrongCustomer ? "customer" : conflict ? "stale" : prev && prev.pin !== saved.pin ? "changed" : "checked");
       el("notice").scrollIntoView({block:"nearest"});
-    } else if (prev) {
+    } else if (prev && !["batch","cancel_batch"].includes(command.op)) {
       el("focus").focus({preventScroll:true});
       if (el("focus").getBoundingClientRect().top < 0) main.scrollIntoView({block:"start"});
     }
+    return !conflict;
   } catch (error) {
     // A failed recheck must not erase an earlier uncertain submission.
     uncertainChange ||= change;

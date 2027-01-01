@@ -15,6 +15,14 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local
 
 金额以分保存。每张订单有独立的退款请求和事件记录。紧急优先处理 5,000 元及以上退款和 1,500 元及以上重复扣款，其余 500 元及以上或押金退回列为优先。优先级只影响排队。Agent 只接收匿名问题和允许读取的证据。核对结果基于本地生成的交易和回执记录，不能证明顾客已经到账。原三笔、六笔对照仍可按下节使用。
 
+### 一次查一组订单
+
+1. 在新订单簿选「微信支付」和「紧急」。展开「批量核对筛选结果」，确认 7 个订单号和合计 37,661.02 元。系统按当前排序从第一页起跨页选最多 12 笔，受本次剩余轮数与可保存位置限制。已有进度的一律跳过，含首次打开时已接手的第 1 笔。没有可选订单时入口收起。
+2. 确认后逐笔从各自登记组取申请和交易原件。先查交易，能继续时再核对回执。每笔复算、保存后才查下一笔。「本笔完成后暂停」保留余单，刷新或重开后须点「继续核对」。响应丢失先点「只读核对进度」。要切回单笔操作，先完成本批或点「结束本批，余单留待调查」。
+3. 看「最近一批」里的转人工、已入账和已回滚。金额均为相应订单的申请额，不能用作实际到账统计。点带箭头的订单查看调查，当前一笔在列表下方。改筛选不会重算本批，另开一批才替换汇总。单笔另起调查后，上批原结论标为旧记录。单笔进度仍在工单簿，可按订单号找回。
+
+批次只保存为本机工作进度。需独立核验时逐笔下载完整交接文件，另存对应摘要。旧版订单簿可直接重开，首次保存批次后请用支持批量核对的版本打开。
+
 ## 退款工单与交班
 
 用带 SQLite 的 CPython 3.11 或 3.12 从可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。初次启动建立三笔合成退款，金额均为 25 元。程序真实保存调查进度并读取本机记录。不连接支付系统。已有调查请沿用原案或完整交接。
@@ -348,6 +356,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 应读到 `DESK_PATHS_CHECKED`。三格共 267 种结尾，六格共 2,550 种。检查会核对每一次追问、读账、处置、人工待办和错误重试的拦截。详见[同一笔换交件](STAGE_CLOSEOUT.md#同一笔换交件)。这些路径重复使用同一批合成案，不能据此估计事故概率。
 
 ## English
+
+**Review filtered orders** takes up to 12 unopened requests in sort order across pages, subject to the remaining session and worklist limits. The initial order already has a ticket. Confirm the list before starting. Each order uses its own registered originals. A pause finishes the current order. After a lost reply, recheck without resending. Reopening never restarts a batch automatically. Continue or end the batch to return to individual work. The last batch shows requested amounts independent of filters until the next batch starts. Open an order to export its own handoff for independent checks.
 
 For 240 synthetic merchant refunds, run `python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders --en` once. Search by order, request suffix, date, decimal amount or reason. Filter by payment channel, priority and status. Times use China Standard Time. Totals show requested amounts across all matching orders. Match the reference within the current group of twelve. Try the two requests for 128.80 and the one for 128.81. A one-fen freight adjustment is on order SO2612030240. Priority only affects the queue. A full handoff includes the entire order book and one investigation. Protect it accordingly. Order worklists hold up to 960 positions within the snapshot size limit of about 16 MiB.
 

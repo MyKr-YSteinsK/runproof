@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-684 批量核对](https://github.com/MyKr-YSteinsK/runproof/issues/573) · [七笔结果与边界](../project/STAGE_CLOSEOUT.md#七笔紧急退款) · [续查方法](../project/REFUND_DESK.md#一次查一组订单)。本机 `.local/rpf-684/rev-1-20270102/` 下，`agent01/result.json` 是逐笔工具与下载摘要，`ind01/results.json` 为七份复核及篡改对照，`delivery.json` 汇集命令、实际检出和门禁证据。
+
 [240 笔订单操作](../project/REFUND_DESK.md#按订单查退款) · [同金额错件和一分钱退款](../project/STAGE_CLOSEOUT.md#两笔同额退款) · [RPF-683 逐笔验收](https://github.com/MyKr-YSteinsK/runproof/issues/572)。订单交接使用 `runproof-order-handoff/v1`，复核仍用 `desk-check`，与三笔、六笔对照分开。
 
 [重开整组工单](../project/REFUND_DESK.md#保存与恢复整组工单) · [RPF-682 重启与续查验收](https://github.com/MyKr-YSteinsK/runproof/issues/571)。本机目录保留开场交接和历次记录，重开指纹只绑定开场交接。转交单笔时仍需导出完整交接。

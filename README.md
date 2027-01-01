@@ -12,7 +12,7 @@
 python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders --en
 ```
 
-Search for `128.80` to compare two refunds for the same amount. Search for `0.01` to check a freight adjustment. Use **Copy reopen command** under **Case history** to continue later. [Order book and verification](docs/project/REFUND_DESK.md#english)
+Filter by **WeChat Pay** and **Urgent**. Expand **Review filtered orders**, check the seven requests and open the two escalations to see what is missing. Each batch takes up to 12 unopened orders. Use **Copy reopen command** under **Case history** to continue later. [Order book and verification](docs/project/REFUND_DESK.md#english)
 
 Match the request reference before supplying an original. Switch between requests in the same desk and resume the saved step without repeating a tool call. Copy the handover summary for internal coordination. Send the complete handoff and separate digest for independent verification.
 

@@ -319,6 +319,54 @@ class DeskChecks:
         state.write_bytes(canonical(data))
         self.assertEqual(walk.call(self, 3, *reopen)["reason"], "DESK_MISMATCH")
 
+        turns = [2, 3, 240]
+
+        def step(board, index, op="batch", **edits):
+            data = dict(op=op, index=index, expect=board.pin, revision=board.worklist.revision, turns=turns)
+            return board.command({**data, **edits})["worklist"]["batch"]
+
+        def begin_batch(board):
+            for invalid in ([], [1], [2, 2], [True], [0], [241], list(range(2, 15))):
+                with self.assertRaises(host.server.Rejected):
+                    step(board, 0, turns=invalid)
+            self.assertEqual(len(board.worklist.records), 1)
+            first = step(board, 0)
+            self.assertEqual(first["reports"][0]["decision"], "rolled_back")
+            saved["batch"] = first
+            with self.assertRaisesRegex(host.server.Rejected, "BATCH_PENDING"):
+                board.command(dict(op="begin", start="both", turn=3, expect=board.pin))
+            with self.assertRaisesRegex(host.server.Rejected, "BATCH_CHANGED"):
+                step(board, 1, turns=[2, 240, 3])
+            with self.assertRaisesRegex(host.server.Rejected, "BATCH_INPUT"):
+                step(board, 1, revision=1)
+            self.assertEqual(len(board.worklist.records), 2)
+
+        def complete_batch(board):
+            self.assertEqual(board.snapshot()["worklist"]["batch"], saved["batch"])
+            with self.assertRaises(host.server.Rejected):
+                step(board, 0)
+            step(board, 1)
+            reports = step(board, 2)["reports"]
+            self.assertEqual([r["decision"] for r in reports], ["rolled_back", "hold", "confirmed"])
+            self.assertEqual(reports[-1]["pin"], board.pin)
+            for r, doc in zip(reports, board.worklist.records[1:], strict=True):
+                self.assertEqual(r["pin"], digest(desk.verify(board.case, doc)))
+                self.assertEqual(doc["refund_attempts"], 0)
+            with self.assertRaises(host.server.Rejected):
+                step(board, 0)
+
+        batch_dir = folder.parent / "batch"
+        resume = start(["desk", "--orders", "--save-worklist", str(batch_dir)], begin_batch)
+        state = batch_dir / "worklist.json"
+        original_bytes = state.read_bytes()
+        data = host.strict(original_bytes)
+        data["snapshot"]["batch"]["turns"] = [3, 2, 240]
+        data["sha256"] = digest(data["snapshot"])
+        state.write_bytes(canonical(data))
+        self.assertEqual(walk.call(self, 3, *resume)["reason"], "BATCH_RECORD")
+        state.write_bytes(original_bytes)
+        self.assertEqual(start(resume, complete_batch), resume)
+
     def test_desk_repeat_delivery_and_old_tab_do_not_change_saved_files(self):
         board = self.desk_board()
         one = board.path

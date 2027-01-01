@@ -128,7 +128,7 @@ class Board:
         self.resumed_pin = None
         self.pair, self.checkpoints = pair, checkpoints or recovery.Checkpoints(args)
 
-    def publish(self, doc, new=False, *, resumed=False, restored=False):
+    def publish(self, doc, new=False, *, resumed=False, restored=False, batch=None):
         self.guard()
         if new:
             self.rounds += 1
@@ -152,7 +152,7 @@ class Board:
         if self.ordinary():
             turn = doc["route"]["turn"]
             if self.worklist and not restored:
-                self.worklist.save(self, switch=resumed and bool(self.cases))
+                self.worklist.save(self, switch=resumed and bool(self.cases), batch=batch)
             self.cases[turn] = (file, pin, doc["result"], len(doc["excluded"]))
         elif doc["route"] and doc.get("clues") and "intake" not in doc:
             # Never resume the point before an applicant was contacted.
@@ -175,6 +175,8 @@ class Board:
         if self.orders:
             cue["orders"] = [row["order"] for row in self.case.rows]
             cue["batch_size"] = orders.BATCH
+            if self.worklist:
+                cue["batch_limit"] = refund_worklist.BATCH_LIMIT
         if self.worklist:
             cue["worklist"] = self.worklist.view(route["turn"])
         if self.ordinary():
@@ -281,6 +283,40 @@ class Board:
         self.check()
         return self.publish(doc, new=starting)
 
+    def batch_step(self, data):
+        work = self.worklist
+        if not (self.orders and work and self.ordinary()):
+            raise server.Rejected("WORKLIST_MODE")
+        if (set(data) != {"op", "expect", "revision", "turns", "index"}
+                or type(data["revision"]) is not int or data["revision"] != work.revision
+                or type(data["index"]) is not int
+                or not refund_worklist.selection(data["turns"], len(self.case.rows))):
+            raise server.Rejected("BATCH_INPUT")
+        turns, index = data["turns"], data["index"]
+        self.check()
+        if work.running():
+            batch = work.batch
+            if index != batch["done"] or turns != batch["turns"]:
+                raise server.Rejected("BATCH_CHANGED")
+            if data["op"] == "cancel_batch":
+                work.save(self, switch=True, batch=dict(batch, cancelled=True))
+                return self.snapshot()
+        else:
+            if index or data["op"] != "batch":
+                raise server.Rejected("BATCH_CLOSED")
+            batch = dict(turns=turns[:], offset=len(work.records), cancelled=False)
+        if (any(n in self.cases for n in turns[index:]) or self.rounds >= MAX_ROUNDS
+                or len(work.records) + len(turns) - index > work.limit
+                or (not index and self.rounds + len(turns) > MAX_ROUNDS)):
+            raise server.Rejected("BATCH_UNAVAILABLE")
+        # One request commits one investigation. Both originals come from this
+        # order's custody register, never from browser metadata or an earlier row.
+        doc = desk.begin(self.case, turns[index], "both", self.agent)
+        desk.verify(self.case, doc)
+        need(doc["route"]["turn"] == turns[index] and doc["result"] and not doc["excluded"], "BATCH_RECORD")
+        self.check()
+        return self.publish(doc, new=True, batch=dict(batch, done=index + 1))
+
     def command(self, data, *, progress=None):
         def accept(ok, code="BAD_INPUT"):
             if not ok:
@@ -293,8 +329,12 @@ class Board:
             return self.snapshot()
         op = data.get("op")
         accept(op in ("begin", "resume", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
-                      "one", "range", "intake", "register", "retest"))
+                      "one", "range", "intake", "register", "retest", "batch", "cancel_batch"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
+        if op in ("batch", "cancel_batch"):
+            return self.batch_step(data)
+        if self.worklist and self.worklist.running():
+            accept(op in ("stop", "handoff", "retest"), "BATCH_PENDING")
         if self.worklist or self.orders:
             accept(op in ("begin", "resume", "deliver", "stop", "handoff", "retest"), "WORKLIST_MODE")
             accept(not self.worklist or op not in ("begin", "deliver") or len(self.worklist.records) < self.worklist.limit,

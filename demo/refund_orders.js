@@ -21,7 +21,93 @@ export function orderText(o,t) {
   return [o.number, o.at, label(o.channel,t), label(o.line,t), label(o.reason,t)].join(" · ");
 }
 
-export function ordersPanel(panel, saved, active, {add,t,money,send}) {
+function batchPanel(panel, saved, rows, hits, active, {add,t,money,send,investigate,runner}) {
+  panel.replaceChildren();
+  if (!saved.batch_limit) return;
+  const batch = saved.worklist.batch;
+  const done = batch?.reports.length || 0;
+  const pending = batch && !batch.cancelled && done < batch.turns.length;
+  const sum = list => money(list.reduce((v,r)=>v+r.minor,0));
+  const action = (parent,id,title,fn,primary=false) => {
+    const item = add(parent,"button",title,primary ? "primary" : "");
+    item.id=id;
+    item.onclick=fn;
+    return item;
+  };
+  const showRows = (parent,items,reports=[]) => {
+    const list = add(parent,"div",undefined,"batchRows");
+    items.forEach((o,i)=>{
+      const report = reports[i];
+      const link = report && !pending && !runner && o.item?.pin===report.pin && o.turn!==active && saved.round<saved.limit;
+      const row = add(list,link ? "button" : "div");
+      add(row,"code",o.number);
+      add(row,"span",money(o.minor));
+      if (report) {
+        const name=label(report.decision,t)+(o.item?.pin!==report.pin ? t("（旧记录）"," (previous)") : "");
+        add(row,"b",name+(link ? " ↗" : "")).dataset.state=report.decision;
+        if (link) {
+          row.dataset.report=o.turn;
+          row.onclick=()=>send({op:"resume",turn:o.turn,pin:report.pin});
+        }
+      } else add(row,"span",label(o.channel,t));
+    });
+  };
+  if (runner) {
+    const bar=add(panel,"div",undefined,"bar");
+    const n=pending ? done : 0;
+    add(bar,"strong",t("正在核对第 ","Checking order ")+(n+1)+t(" 笔",""));
+    const pause=action(bar,"batchPause",t("本笔完成后暂停","Pause after this order"),()=>{
+      runner.pause=true;
+      pause.disabled=true;
+      pause.textContent=t("正在保存本笔","Finishing this order");
+    });
+  }
+  if (batch && (!runner || pending)) {
+    const items=batch.turns.map(n=>rows[n-1]);
+    const bar=add(panel,"div",undefined,"bar");
+    const state=batch.cancelled ? t("已结束","Ended") : pending ?
+      t("批量核对","Batch review") : t("核对完成","Complete");
+    add(bar,"strong",(pending ? "" : t("最近一批 · ","Last batch · "))+state+" · "+done+" / "+items.length).id="batchStatus";
+    add(bar,"span",t("已查申请额 ","Reviewed requests ")+sum(items.slice(0,done)));
+    const groups=add(panel,"div",undefined,"batchTotals");
+    for (const id of ["hold","confirmed","rolled_back"]) {
+      const subset=items.filter((_,i)=>batch.reports[i]?.decision===id);
+      const section=add(groups,"div");
+      section.dataset.state=id;
+      add(section,"span",label(id,t)+" · "+subset.length);
+      add(section,"b",sum(subset));
+    }
+    const details=add(panel,"details");
+    details.open=!runner;
+    add(details,"summary",t("本批明细 · 不随筛选变化 · 金额均为申请额",
+      "Batch details · Independent of filters · Requested amounts"));
+    showRows(details,items.slice(0,done),batch.reports);
+    if (pending && !runner) {
+      add(panel,"strong",t("剩余待查 ","Remaining ")+(items.length-done)+" · "+sum(items.slice(done)));
+      showRows(panel,items.slice(done));
+      const actions=add(panel,"div",undefined,"actions");
+      action(actions,"batchResume",t("继续核对","Continue review"),()=>investigate(batch.turns,done),true);
+      action(actions,"batchCancel",t("结束本批，余单留待调查","End batch and leave rest open"),
+        ()=>send({op:"cancel_batch",turns:batch.turns,index:done,revision:saved.worklist.revision}));
+    }
+  }
+  if (pending || runner) return;
+  const eligible=hits.filter(o=>!o.item);
+  const selected=eligible.slice(0,Math.min(saved.batch_limit,saved.limit-saved.round,saved.worklist.remaining));
+  if (!selected.length) return;
+  const preview=add(panel,"details",undefined,"batchPreview");
+  const summary=add(preview,"summary",t("批量核对筛选结果","Review filtered orders")+" · "+
+    t("未开始的前 "+selected.length+" 笔","First "+selected.length+" unopened")+" · "+sum(selected));
+  summary.id="batchPreview";
+  add(preview,"p",t("按筛选排序跨页选取，跳过已开始的工单。逐笔核对申请和交易记录，只查账，不发起退款。",
+    "Uses filtered order across pages. Skips started cases. Checks both originals without issuing refunds."));
+  showRows(preview,selected);
+  action(preview,"batchStart",t("确认核对这 "+selected.length+" 笔","Check these "+selected.length+" orders"),
+    ()=>investigate(selected.map(o=>o.turn),0),true);
+}
+
+export function ordersPanel(panel, saved, active, api) {
+  const {add,t,money,send} = api;
   const progress = new Map(saved.cases.map(c=>[c.turn,c]));
   const rows = saved.rows.map(({turn,ref},i)=>{
     const item = progress.get(turn);
@@ -57,6 +143,7 @@ export function ordersPanel(panel, saved, active, {add,t,money,send}) {
     for (const field of controls.querySelectorAll("select")) field.selectedIndex=0;
     draw();
   };
+  const batchBox = add(panel,"div",undefined,"orderBatch");
   const list = add(panel,"div",undefined,"orderTable");
   const footer = add(panel,"div",undefined,"bar orderPages");
   const count = add(footer,"span");
@@ -80,6 +167,7 @@ export function ordersPanel(panel, saved, active, {add,t,money,send}) {
     const ranks = ["urgent","high","normal"];
     if (filter.sort==="rank") hits.sort((a,b)=>ranks.indexOf(a.priority)-ranks.indexOf(b.priority));
     if (filter.sort==="value") hits.sort((a,b)=>b.minor-a.minor);
+    batchPanel(batchBox,saved,rows,hits,active,api);
     const pages = Math.max(1,Math.ceil(hits.length/size));
     filter.page=Math.max(0,Math.min(filter.page,pages-1));
     page.textContent = (filter.page+1)+" / "+pages;
@@ -99,7 +187,9 @@ export function ordersPanel(panel, saved, active, {add,t,money,send}) {
       const button = add(list,"button");
       button.dataset.case=o.turn;
       button.setAttribute("aria-current",String(active===o.turn));
-      button.disabled=active===o.turn || saved.round>=saved.limit || (!o.item && saved.worklist?.remaining===0);
+      const b=saved.worklist?.batch;
+      button.disabled=active===o.turn || saved.round>=saved.limit || (!o.item && saved.worklist?.remaining===0)
+        || !!(b && !b.cancelled && b.reports.length<b.turns.length);
       add(button,"small",o.at.slice(5));
       add(button,"code",o.number+" · …"+o.ref);
       add(button,"span",label(o.line,t)+" / "+label(o.reason,t));
