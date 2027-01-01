@@ -30,6 +30,7 @@ from ci.refund_desk_context_checks import DeskContextChecks
 from ci.refund_desk_drill_checks import DeskDrillChecks
 from ci.refund_desk_rescue_checks import DeskRescueChecks
 from ci.refund_desk_shift_checks import DeskShiftChecks
+from ci.refund_desk_pickup_checks import DeskPickupChecks
 from ci.refund_desk_reply_checks import DeskReplyChecks
 from ci.refund_desk_reply_path_checks import DeskPathReplyChecks
 from ci.refund_desk_reply_rescue_checks import DeskRescueReplyChecks
@@ -65,7 +66,8 @@ class RefundCaseTests(CompareChecks, TransferChecks, WalkChecks, ReturnChecks, V
                       DeskArchiveChecks, DeskReviewChecks, DeskChangeChecks, DeskBenchChecks, DeskLabChecks, DeskRetestChecks,
                       DeskClaimChecks, DeskClueChecks, DeskReplyChecks, DeskCoachChecks, DeskPathReplyChecks,
                       DeskContextChecks, DeskDrillChecks, DeskRescueChecks, DeskRescueReplyChecks, DeskShiftChecks,
-                      DeskIntakeChecks, DeskCustomerChecks, DeskQuestionChecks, DeskRangeChecks, unittest.TestCase):
+                      DeskPickupChecks, DeskIntakeChecks, DeskCustomerChecks, DeskQuestionChecks, DeskRangeChecks,
+                      unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = sessions.CompetitionStartupTests()
@@ -369,6 +371,9 @@ def browser_sample(dest):
         print(json.dumps(result))
 
 
+BROWSER_EXAMPLES = ("desk-review", "desk-lab", "desk-reply", "desk-coach", "desk-context", "desk-shift")
+
+
 def browser_relay(folder, pin, command, more=()):
     # Restore the original fixture's scope, without running the comparison again.
     root = folder.parents[2]
@@ -378,8 +383,7 @@ def browser_relay(folder, pin, command, more=()):
                 return cli.main(["compare", "--case", str(folder), pin, "--versions", *more, "--json"])
         if command == "--walk":
             from demo import refund_walk
-            examples = ("desk-review", "desk-lab", "desk-reply", "desk-coach", "desk-context")
-            flag = "--example-case" if more[0] in examples else "--case"
+            flag = "--example-case" if more[0] in BROWSER_EXAMPLES else "--case"
             standalone = more[0] == "receive" or (more[0] == "desk" and "--handoff" in more[1:])
             origin = [] if standalone else [flag, str(folder), pin]
             with patch.object(source.six, "REHEARSAL_ROOT", root / sessions.experiment.SCOPE):
@@ -402,8 +406,8 @@ if __name__ == "__main__":
     elif len(sys.argv) == 6 and sys.argv[1] == "--compare":
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--walk" and sys.argv[4] in (
-            "open", "check", "send", "receive", "desk", "desk-prepare", "desk-check", "desk-send", "desk-review",
-            "desk-retest", "desk-lab", "desk-reply", "desk-coach", "desk-context"):
+            "open", "check", "send", "receive", "desk", "desk-prepare", "desk-check", "desk-send", "desk-retest",
+            *BROWSER_EXAMPLES):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in (
             "trial", "supplement", "compare-versions", "review-positions"):

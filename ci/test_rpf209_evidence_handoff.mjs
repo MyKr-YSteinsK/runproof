@@ -30,6 +30,7 @@ import { checkDeskCoach } from "./refund_desk_coach_browser.mjs";
 import { checkDeskContext } from "./refund_desk_context_browser.mjs";
 import { checkDeskRescue } from "./refund_desk_rescue_browser.mjs";
 import { checkDeskShift } from "./refund_desk_shift_browser.mjs";
+import { checkDeskPickup } from "./refund_desk_pickup_browser.mjs";
 import { checkRescueReplies } from "./refund_desk_reply_rescue_browser.mjs";
 import { checkRefundSupplement, checkRefundTrial, checkRefundVersions } from "./refund_trial_browser.mjs";
 import { checkRefundContrast } from "./refund_contrast_browser.mjs";
@@ -264,7 +265,7 @@ async function browserScratch(task) {
     "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-606", "rpf-607", "rpf-608", "rpf-609", "rpf-612", "rpf-613", "rpf-614",
     "rpf-615", "rpf-616", "rpf-617", "rpf-618", "rpf-619", "rpf-620", "rpf-621", "rpf-622", "rpf-623", "rpf-624", "rpf-625", "rpf-626", "rpf-627", "rpf-628", "rpf-629", "rpf-630", "rpf-631", "rpf-632", "rpf-633", "rpf-634", "rpf-635", "rpf-636", "rpf-637", "rpf-638", "rpf-639",
     "rpf-640", "rpf-641", "rpf-642", "rpf-643", "rpf-647", "rpf-648", "rpf-650", "rpf-656", "rpf-663", "rpf-664", "rpf-665", "rpf-666", "rpf-667", "rpf-668", "rpf-669", "rpf-670",
-    "rpf-672",
+    "rpf-672", "rpf-673",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -763,6 +764,9 @@ test("refund answers after a disconnect cite the right actor and never display a
 
 test("refund shift groups disconnected work by request and separates merchant evidence from unfinished checks",
   { timeout: 90000 }, t => offlinePaperBrowser(t, "rpf-672", checkDeskShift));
+
+test("refund pickup compares two gaps, checks one original and keeps the previous shift intact",
+  { timeout: 90000 }, t => offlinePaperBrowser(t, "rpf-673", checkDeskPickup));
 
 test("refund handover drill forks before an answer and verifies the same decision with fewer repeated steps",
   { timeout: 80000 }, t => refundDeskScenario(t, "drill"));

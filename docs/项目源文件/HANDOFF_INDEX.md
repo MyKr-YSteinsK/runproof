@@ -2,6 +2,26 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 只能补一件时能多查清几笔
+
+[第一次试](../project/REFUND_PICKUP.md) · [统计与限制](../project/STAGE_CLOSEOUT.md#只能补一件时能多查清几笔) · [RPF-673 实际交付](https://github.com/MyKr-YSteinsK/runproof/issues/562)
+
+本机材料在 `.local/rpf-673/rev-1-20270101/`。用生成时的可信源码和另存的报告指纹复核，预期退出 2。打开自己核过的 `index.html`。第一份选中 #04，补对事件文件再查账。第二份是别人已交回的完整调查，原问题得到答复，早先的拒交仍在。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/rpf-673/rev-1-20270101/edition01/primary03/last d7d0e9db2e19cc5f436e79ea59e79f3490170b995dc2cb926257a49f4b9305c7
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/rpf-673/rev-1-20270101/edition01/incoming03/follow 9bf38fdae250a2b0b5d00c0a54f9b75e1f2bde2aa8e41589f069a802552103ea
+```
+
+| 核对的问题 | 相对任务目录的文件 |
+| --- | --- |
+| 补件之前 Agent 知道什么，有没有看过后来才交回的文件 | `probe01/scenario.json`、`prefix01/all.json`、`pair01/combinations.json`。每对保留两种次序和原问题。 |
+| 同一份材料换个选择，什么会改变 | `primary03/controls.json`、`six01/results.json`。第一个文件能找到预览、两种选择、拒交分歧和已有商家结论。 |
+| 允许取件与查到证据如何分开 | `grant02/exercise.json`、`fault02/tested.json`、`sdk03/verified.json`。取件记录和 SDK 审计单独保管。 |
+| 后续交接解决了哪一问 | `incoming03/results.json`、`arrivals02/controls.json`。分别核对新增依据、已答位置与分歧。 |
+| 干净目录、换目录、篡改和页面检查 | `fresh02/result.json` 从新目录运行两种选法。`travel01/result.json`、`incomingcheck02/audit.json`、`screens06/pages.json` 保留复查和反例。 |
+| 最终版面和原始调查是否一致 | `edition01/verified.json`、`edition01/presentations.json`。仅重建外层页面，报告、原始交接和所有步骤字节不变。用 `edition01/` 下的整份目录配合本版源码核对。 |
+
 ## 七份交接还有几笔要查
 
 [首次操作](../project/REFUND_SHIFT.md) · [对照结果与限制](../project/STAGE_CLOSEOUT.md#七份交接还有几笔要查) · [RPF-672 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/561)

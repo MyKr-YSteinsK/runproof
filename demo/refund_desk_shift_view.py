@@ -79,6 +79,20 @@ def show(result, en):
             print(say("请检查", "Check"), result["component"])
         if result.get("inspect"):
             print(recovery.desk_command(result["inspect"], en))
+        if result.get("holder"):
+            print(say("请先核对保管记录，勿再次取件。", "Check the holder log before doing anything else. Do not collect again."),
+                  result["holder"])
+        if result["reason"] == "SELECT_OPEN_FILE":
+            print(say("只用 --next 和原清单与指纹预览，不加取件或指定选项。",
+                      "Preview with --next and the original shift and digest alone. Omit all pickup and selection flags."))
+        if result["reason"] == "USE_NEXT_SHIFT":
+            print(say("先核对接班清单，再用 --next 选择补件。", "Verify the shift first, then choose with --next."))
+        if result["reason"] in ("ARRIVAL_OTHER_CASE", "ARRIVAL_OTHER_REQUEST", "ARRIVAL_NOT_LOCATED"):
+            print(say("来件未能对应原清单中的同一申请。请核对原案和申请号。不能只看金额。",
+                      "No matching request on this shift. Check the original case and request ID. Amount alone is insufficient."))
+        if result["reason"] == "RECEIVED_READ_ONLY":
+            print(say("复核已有交接时，请去掉 --select 和 --sdk-python。",
+                      "Omit --select and --sdk-python when checking a received handoff."))
         if result["reason"] == "SHIFT_SDK_RESCUE":
             print(say("只在 --rescue 补查时使用本机 SDK。", "Use the SDK only with --rescue."))
         if result["reason"] in ("USE_PINNED_PROJECT_SDK", "SDK_LAYOUT_UNAVAILABLE", "SDK_LOCK_CHANGED"):
@@ -143,3 +157,6 @@ def show(result, en):
               "Synthetic. Customer settlement unverified. No retry. Trusted recipients only. Keep the digest separately."))
     print(Path(result["page"]).as_uri() + ("#en" if en else ""))
     print(recovery.desk_command(result["check"], en))
+    if result.get("preview") and report["counts"]["unresolved"]:
+        print(say("只看补件建议，不打开保管目录", "Preview one-file priority without accessing the archive"))
+        print(recovery.desk_command(result["preview"], en))

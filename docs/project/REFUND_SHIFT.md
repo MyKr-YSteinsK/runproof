@@ -32,6 +32,10 @@ node community/openjiuwen/examples/refund_consult_pair.mjs --disconnect $py --ne
 
 从中断目录开始，本轮 Agent 查 4 条路径，共 9 步。若已经用 [`desk-rescue --take-over`](REFUND_RESCUE.md#复核和接手)查完 #04，把**接手目录及其独立指纹**交给同一命令，本轮只需查 3 条，共 7 步。先前的两步仍归接手人。两个目录的待办一致。
 
+### 接班后只能补一件怎么办
+
+本例的 #03 正在等文件，#06 却记录了拒交，先复核分歧，不再催交。用终端的 `desk-shift --next` 只查看建议。已经收到完整交接时，加 `--received FILE FILE_PIN`，核对它改变了哪笔账、有没有回答当时那一问。[从三笔尚未查清的退款试选一件](REFUND_PICKUP.md)。
+
 ## 接收材料
 
 一组最多 12 份完整交接。始终在生成时同版可信源码下核对。通过另一条可信渠道取得每个来源的指纹，保留输入次序。所有目录放在项目 `.local` 下。先核对收到的目录，再打开其中的页面。不要把私有目录交给答题程序。
@@ -71,5 +75,7 @@ Expect exit 3 **with a saved interruption**, 15 answers and a missing reply at h
 3. Clear the filter. Files #01 and #07 support one merchant posting. Customer settlement needs separate proof.
 
 With only Python, run `desk-coach --new --en` and follow its `desk-shift --review` command to inspect the original handoffs without creating a disconnect. Use `--entry FILE PIN` once per separate handoff. Prefix these commands with `python -E -S -B -X utf8 -m demo.refund_walk`.
+
+Use [one-file triage](REFUND_PICKUP.md#english) to inspect open requests or reconcile another handoff. A refusal stays on record even after the merchant outcome becomes known.
 
 For a received shift, use the original trusted source and a separately trusted report digest **before opening any page**. Run `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check DIR PIN --en`. Exit 0 means no review flag in these inputs, 2 retains outstanding work or earlier findings, and 3 stops verification. Keep all original files. No network, model request, participant, SDK or refund retry is needed for this check. The result establishes neither issuer nor completeness.

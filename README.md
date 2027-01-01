@@ -31,6 +31,8 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 **What about the requests the agent never reached?** [Hand over all seven files](docs/project/REFUND_SHIFT.md#english). Follow three requests for the same amount. One still needs a transaction check. Another has proof of rollback, but a file owner declined a request for evidence. See which steps a second agent can complete without retrying a refund.
 
+**One pickup left. Which request should get it?** Run `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --new --en`. [Compare two choices on the same shift](docs/project/REFUND_PICKUP.md#english). File #04 unlocks a ledger check. Choosing #01 leaves one original missing. A tie requires an explicit choice.
+
 **Can we tell the customer the money arrived?** Return to the desk, select request 1 with both originals and choose **Check a customer reply**. The receipt first appears at step 2. Set **Review path** to **3 · Receipts first**. The same receipt is now at step 1. Reusing the old citation would point to a different read. Both paths verify posting at step 3. Neither establishes customer settlement. [Test a participant one question at a time and trace each citation](docs/project/REFUND_REPLY.md#english).
 
 To see a direct answer to step 4, return to the desk and choose **Test another agent on this refund → Receipts then state**. [Compare both replies to the same question](docs/project/REFUND_RETEST.md#english). Switch to request 3 with both originals. What if another agent asks for a read that the investigation never made?
