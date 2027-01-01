@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从分头补件到接收合并后的答复
+
+[RPF-675 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/564#issuecomment-8272638290)对应 [`52dc9b42`](https://github.com/MyKr-YSteinsK/runproof/tree/52dc9b425d398326826a34bd792e8c3e700ce93d)。原提交的产品检查在 15 分钟时超时，保留失败记录。分组后核对五个作业的检出版本，[产品 2,539 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53084881516/job/164385151417)。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53084881404/job/164382847777)必需 987 项，982 项通过、5 项允许跳过，两个必需缺口为 0。
+
+[合并报告和遗漏对照](../项目源文件/HANDOFF_INDEX.md#同事分头补件后先查哪一笔)的本机交付索引 `.local/rpf-675/rev-1-20270101/delivery.json` 收录 2,663 份文件，SHA-256 为 `68d07eb5384f16221b75229981b46d5e430f34fe3fdf0f11d8a79ceedc89520d`。合并目录保留单份报告及共同清单。续查以完整目录为起点，另存后续材料。
+
 ## 2027-01-01 从单份保管记录复核到合并交接
 
 [RPF-674 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/563#issuecomment-8271137296)对应 [`5d0b6c86`](https://github.com/MyKr-YSteinsK/runproof/tree/5d0b6c8643c24c2563f1e4ba8971791bd9962a85)。[产品 2,528 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53074362154/job/164349073956)。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53074362054/job/164349074525)必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。

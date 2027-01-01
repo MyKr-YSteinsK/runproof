@@ -1,4 +1,5 @@
 """Review explicitly supplied synthetic desk handoffs together. No directory discovery."""
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 import re
 import subprocess
@@ -42,7 +43,31 @@ def inventory(packet):
     return canonical({k: packet[k] for k in ("schema", "case", "originals", "inventory_sha256")})
 
 
-def verify(entries, progress):
+@contextmanager
+def originals(progress):
+    """One read-only command may check several records against the exact same original bytes."""
+    opened = {}
+    active = True
+    with ExitStack() as scope:
+        def restore(packet):
+            need(active, "REVIEW_CLOSED")
+            key = inventory(packet)
+            if key not in opened:
+                tmp = scope.enter_context(TemporaryDirectory(prefix=".desk-review-", dir=transfer.output_folder(None).parent))
+                scratch = Path(tmp)
+                case, guard = handoff.rebuild(packet, scratch, scratch / "checked", progress)
+                scope.callback(guard)
+                opened[key] = case
+            return opened[key]
+
+        try:
+            yield restore
+        finally:
+            active = False
+            opened.clear()
+
+
+def verify(entries, progress, *, restore=None):
     need(1 <= len(entries) <= review.LIMIT, "REVIEW_COUNT")
     packets, groups = [], {}
     for i, entry in enumerate(entries):
@@ -54,15 +79,13 @@ def verify(entries, progress):
     for positions in groups.values():
         first = positions[0]
         progress["slot"] = first + 1
-        with TemporaryDirectory(prefix=".desk-review-", dir=transfer.output_folder(None).parent) as tmp:
-            scratch = Path(tmp)
-            case, guard = handoff.rebuild(packets[first], scratch, scratch / "checked", progress)
+        with originals(progress) if restore is None else nullcontext(restore) as open_case:
+            case = open_case(packets[first])
             for i in positions:
                 progress.update(stage="replay", slot=i + 1)
                 doc = desk.verify(case, packets[i]["record"])
                 request = doc["route"] and case.row(doc["route"]["turn"])["request"]
                 checked[i] = review.Checked(entries[i][1], request, doc)
-            guard()
     unchanged(entries, progress)
     return checked, len(groups)
 
@@ -89,7 +112,14 @@ def load(folder, expected):
     return base_schema, entries, policies
 
 
+def checking(folder, progress):
+    """Distinguish repeated host filenames when a caller checks nested reports."""
+    if folders := progress.get("report_folders"):
+        progress["prefix"] = folders.get(folder, "")
+
+
 def exact(folder, entries, pages, progress):
+    checking(folder, progress)
     progress["stage"] = "review"
     expected = set(pages) | {name(i) for i in range(1, len(entries) + 1)}
     for path in files.directory(folder).iterdir():

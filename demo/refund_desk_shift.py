@@ -5,7 +5,7 @@ import subprocess
 from uuid import uuid4
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
-from demo import refund_case, refund_desk_coach_sdk as sdk, refund_desk_pickup as pickup
+from demo import refund_case, refund_desk_coach_sdk as sdk, refund_desk_follow as follow, refund_desk_pickup as pickup
 from demo import refund_desk_holder as private, refund_desk_holder_view as private_view, refund_desk_join as joined
 from demo import refund_desk_recovery as recovery, refund_desk_rescue as rescue, refund_desk_retest as single
 from demo import refund_desk_review as group, refund_desk_shift_view as view, refund_relay_files as files, verify_refunds
@@ -72,6 +72,8 @@ def run(args, progress, checkpoints):
         need(not args.holder_log, "HOLDER_NEEDS_PICKUP")
         if saved["schema"] == joined.SCHEMA:
             return joined.receive(folder, saved, progress)
+        if saved["schema"] == follow.SCHEMA:
+            return follow.receive(folder, saved, progress)
         report = restore(folder, saved, progress).report
     else:
         pair = args.review or args.rescue
@@ -113,6 +115,8 @@ def main(args):
         part = progress.get("component")
         if not part and progress.get("slot") and progress["stage"] in ("transfer", "replay", "files"):
             part = group.name(progress["slot"])
+        if part:
+            part = progress.get("prefix", "") + part
         result = {"status": "SHIFT_STOPPED", "reason": "INTERRUPTED" if isinstance(exc, KeyboardInterrupt) else reason,
                   "component": part, "writes_authorized": False, "provider_requests": 0,
                   "new_refund_attempts": progress.get("attempts", 0), **checkpoints.stopped(progress)}
@@ -126,12 +130,16 @@ def main(args):
             result["holder_number"] = progress["holder_number"]
         if "join_number" in progress:
             result["join_number"] = progress["join_number"]
+        if "receipt_number" in progress:
+            result["receipt_number"] = progress["receipt_number"]
         if args.holder_log or args.holder_files is not None:
             result.update(next="RECONCILE_HOLDER_LOG", pickup_authorized=False)
     if args.json:
         print(canonical(result).decode())
     elif result["status"] in ("JOIN_CHECKED", "JOIN_SAVED"):
         joined.view.show(result, args.en)
+    elif result["status"] in ("FOLLOW_CHECKED", "FOLLOW_SAVED"):
+        follow.view.show(result, args.en)
     elif result["status"] in ("PICKUP_CHECKED", "PICKUP_SAVED"):
         pickup.view.show(result, args.en)
     elif result["status"] == "HOLDER_UNVERIFIED":
@@ -140,6 +148,7 @@ def main(args):
         view.show(result, args.en)
         if result["status"] == "SHIFT_STOPPED":
             joined.view.stopped(result, args.en)
+            follow.view.stopped(result, args.en)
             private_view.stopped(result, args.en)
     if result["status"] == "SHIFT_STOPPED":
         return 3

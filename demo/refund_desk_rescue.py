@@ -98,19 +98,19 @@ def capture(args, folder, unchanged, checkpoints, *, record=None, entries=None, 
     return respond
 
 
-def restore(folder, saved, progress):
+def restore(folder, saved, progress, *, open_case=None):
     """Read fixed filenames only. Derive every session and question from the checked originals."""
     pins = saved["inputs"]
     fields(pins, "entries", "review", "a", "b")
     if pins["review"] is None:
         pin, = pins["entries"]
         entries = [(folder / group.name(1), pin)]
-        items, _ = group.verify(entries, progress)
+        items, _ = group.verify(entries, progress, restore=open_case)
         return entries, rescue.Inputs(items)
     progress["component"] = "review.json"
     schema, entries, policies = group.load(folder, pins["review"])
     progress.pop("component")
-    items, _ = group.verify(entries, progress)
+    items, _ = group.verify(entries, progress, restore=open_case)
     progress["component"] = "review.json"
     source = group.desk_report(items, schema, policies)
     need(digest(source) == pins["review"], "REVIEW_MISMATCH")

@@ -105,8 +105,9 @@ def _review_evidence(before, queue):
     queue.sort(key=lambda g: (cases.ORDER.index(g["state"]), g["case_sha256"], g["turn"] or 0, g["opening"]))
 
 
-def _combine(batch, source, parts, channel=None):
-    """One copy of each returned handoff is sufficient. Distinct files can still share one history."""
+def position(batch, source, parts, channel=None, *, later=()):
+    """Keep the original and merged slots stable. New handoffs follow in local receipt order."""
+    need(len(later) <= LIMIT, "FOLLOW_COUNT")
     before, items = batch.report, batch.inputs.items
     by_pin = numbers(items, (p.summary["handoff_sha256"] for p in parts if p.delivery))
     pending, additions = set(), {}
@@ -117,19 +118,26 @@ def _combine(batch, source, parts, channel=None):
         if part.delivery and by_pin[row["handoff_sha256"]] > len(items):
             additions[row["handoff_sha256"]] = part.delivery
     extra = [additions[pin] for pin in sorted(additions)]
-    paths, rows, queue, differences = desk_arrival.extend(before, source, extra)
+    fresh = []
+    for entry in later:
+        pin = entry.item.handoff_sha256
+        if pin not in by_pin:
+            fresh.append(entry)
+            by_pin[pin] = len(items) + len(extra) + len(fresh)
+    paths, rows, queue, differences = desk_arrival.extend(before, source, extra, later=fresh)
     _review_evidence(before, queue)
-    combined = [*items, *(new.item for new in extra)]
+    combined = [*items, *(new.item for new in extra), *(new.item for new in fresh)]
     options = desk_pickup.choices({"queue": queue, "rows": rows}, combined, channel=channel, held=pending)
     outlook = _outlook(queue, options, differences)
-    return {"outlook": outlook, "options": options["options"], "suggested_slot": options["suggested"],
+    view = {"outlook": outlook, "options": options["options"], "suggested_slot": options["suggested"],
             "queue": queue, "differences": differences, "histories": len(paths),
             "receipts": [dict(p.summary, slot=by_pin.get(p.summary["handoff_sha256"])) for p in parts],
             "rows": [{k: r[k] for k in ("slots", "path", "record_sha256", "continued_in", "issues", "evidence")}
                      for r in rows]}
+    return view, paths, by_pin
 
 
-def _status(combined, receipt):
+def status(combined, receipt):
     """Explain the same request in two views without comparing renumbered files."""
     if receipt["turn"] is None:
         return None
@@ -153,12 +161,12 @@ def build(batch, submissions, channel=None):
     # Omit a distinct report, including all its literal copies. Never model absence as a refusal.
     without, omitted = [], []
     for i, part in enumerate(parts):
-        partial = _combine(batch, source, parts[:i] + parts[i+1:])
+        partial, _, _ = position(batch, source, parts[:i] + parts[i+1:])
         without.append(partial["outlook"])
-        omitted.append(_status(partial, part.summary))
-    current = _combine(batch, source, parts, channel)
+        omitted.append(status(partial, part.summary))
+    current, _, _ = position(batch, source, parts, channel)
     for receipt, missing in zip(current["receipts"], omitted, strict=True):
-        receipt["impact"] = {"without": missing, "with": _status(current, receipt)} if missing else None
+        receipt["impact"] = {"without": missing, "with": status(current, receipt)} if missing else None
     report = {"schema": SCHEMA, "before_sha256": digest(before), "original": original, "without": without,
               "interrupted": before["interrupted"], **current,
               "review": bool(before["review"] or any(p.summary["kind"] == "UNCONFIRMED" for p in parts)

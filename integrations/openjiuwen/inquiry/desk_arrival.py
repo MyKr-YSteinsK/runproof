@@ -25,13 +25,14 @@ def delivery(before, incoming):
     return Delivery(incoming, added, path, old)
 
 
-def extend(before, source, deliveries):
+def extend(before, source, deliveries, *, later=()):
     """Keep every original slot and control. Recompute the live ends across all new answers at once."""
     count = before["counts"]["files"]
-    need(1 <= count <= desk_review.LIMIT and len(deliveries) <= desk_review.LIMIT, "PICKUP_INPUT")
+    need(1 <= count <= desk_review.LIMIT and len(deliveries) <= desk_review.LIMIT
+         and len(later) <= desk_review.LIMIT, "PICKUP_INPUT")
     paths = {k: dict(row) for k, row in source["paths"].items()}
     rows = [dict(r, slots=list(r["slots"])) for r in before["rows"]]
-    for slot, addition in enumerate(deliveries, count + 1):
+    for slot, addition in enumerate((*deliveries, *later), count + 1):
         added = addition.row
         paths.setdefault(added["path"], dict(addition.history))
         same = next((r for r in rows if r["record_sha256"] == added["record_sha256"]), None)
@@ -48,6 +49,32 @@ def extend(before, source, deliveries):
     return paths, rows, queue, changes
 
 
+def relation(rows, earlier, paths, added):
+    """Which live questions in the preceding view were answered by this particular history?"""
+    key = added["path"]
+    path = paths[key]
+    same = any(r["record_sha256"] == added["record_sha256"] for r in rows)
+    # Count answers only at the exact outstanding question, never by file digest,
+    # request number, a later decision or a common ticket across two histories.
+    answered = {answer["question"] for answer in path["answers"]}
+    prior = [r for r in rows if not r["continued_in"] and key in paths[r["path"]]["continued_in"]]
+    answered_slots = sorted(n for r in prior if (q := paths[r["path"]]["waiting"]) and
+                            q["question"] in answered for n in r["slots"])
+    if same:
+        kind = "COPY"
+    elif key in earlier:
+        kind = "SAME_HISTORY"
+    elif path["continued_in"]:
+        kind = "EARLIER"
+    elif prior:
+        kind = "CONTINUATION"
+    elif any(row["opening"] == path["opening"] for row in earlier.values()):
+        kind = "BRANCH"
+    else:
+        kind = "SEPARATE"
+    return kind, answered_slots
+
+
 def reconcile(batch, incoming):
     """Rebuild the original one-delivery report, including the exact question it answered."""
     before, inputs = batch.report, batch.inputs
@@ -57,31 +84,11 @@ def reconcile(batch, incoming):
     addition = delivery(before, incoming)
     old, added = addition.original, addition.row
     paths, _, queue, changes = extend(before, source, [addition])
-    key = added["path"]
-    path = paths[key]
-    same = any(r["record_sha256"] == added["record_sha256"] for r in before["rows"])
     group, = [g for g in queue if slot in g["slots"]]
     support = sorted(s["step"] for s in group["support"] if slot in s["slots"])
-    # Count answers only at the exact outstanding question, never by file digest,
-    # request number, a later decision or a common ticket across two histories.
-    answered = {answer["question"] for answer in path["answers"]}
-    prior = [r for r in before["rows"] if not r["continued_in"] and key in paths[r["path"]]["continued_in"]]
-    answered_slots = sorted(n for r in prior if (q := paths[r["path"]]["waiting"]) and
-                            q["question"] in answered for n in r["slots"])
-    if same:
-        relation = "COPY"
-    elif key in source["paths"]:
-        relation = "SAME_HISTORY"
-    elif path["continued_in"]:
-        relation = "EARLIER"
-    elif prior:
-        relation = "CONTINUATION"
-    elif any(row["opening"] == path["opening"] for row in source["paths"].values()):
-        relation = "BRANCH"
-    else:
-        relation = "SEPARATE"
+    kind, answered_slots = relation(before["rows"], source["paths"], paths, added)
     arrival = {"slot": slot, "handoff_sha256": incoming.handoff_sha256, "record_sha256": added["record_sha256"],
-               "before_slots": old["slots"], "relation": relation, "answered_slots": answered_slots,
+               "before_slots": old["slots"], "relation": kind, "answered_slots": answered_slots,
                "steps": added["evidence"], "support_steps": support, "queue": queue, "differences": changes,
                "added_disputes": [c["question"] for c in changes if [slot] in c["slots"]],
                "merchant_changed": old["merchant"] != group["merchant"]}

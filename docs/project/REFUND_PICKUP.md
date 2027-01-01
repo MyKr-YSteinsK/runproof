@@ -47,7 +47,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-shift --next SHIFT PIN
 
 ## 留下可复核的结果
 
-两位同事分头做了补件，各自有完整目录和独立指纹时，可以[合并核对](REFUND_JOIN.md)。每份提供一次 `--join DIR REPORT_PIN`。请保留 `before/`，不要只取出 `after.json` 重新拼清单。
+两位同事分头做了补件，各自有完整目录和独立指纹时，可以[合并核对](REFUND_JOIN.md)。每份提供一次 `--join DIR REPORT_PIN`。请保留 `before/`，不要只取出 `after.json` 重新拼清单。 已有合并目录，又收到完整交接时，可以[从那次建议接着核对](REFUND_FOLLOW.md)。
 
 - 整套结果目录只交可信接收人。`before/` 是完整的原接班清单。新目录另有 `report.json`、`index.html`，收到完整交接或成功补件后才有 `after.json`。保管人把同级 `.holder` 目录留在本地，运行人另存 `.react` 审计。不要把这些私有目录塞进交接目录。
 - **先验再打开页面。** 用接收目录和另外取得的**本次报告指纹**运行 `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check DIR REPORT_PIN`。有新交接时还可按终端的 `desk-check` 命令单独复算它。两次检查都不会再次取件或运行 SDK。复算覆盖材料和判断，不能证明签发人、材料齐全、最新状态或保管端访问。
@@ -84,7 +84,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-shift --holder-files LOG
 
 ## English
 
-When several colleagues worked from the same shift, [reconcile their complete reports](REFUND_JOIN.md#english). Keep each `before/` directory. A returned `after.json` alone cannot show what the original shift contained.
+When several colleagues worked from the same shift, [reconcile their complete reports](REFUND_JOIN.md#english). Keep each `before/` directory. A returned `after.json` alone cannot show what the original shift contained. [Check later handoffs](REFUND_FOLLOW.md#english) against the combined report.
 
 Run this once from trusted source with CPython 3.11 or 3.12 and SQLite. Use an unused directory.
 

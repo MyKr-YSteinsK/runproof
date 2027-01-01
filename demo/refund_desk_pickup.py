@@ -1,5 +1,5 @@
 """A single, opt-in pickup. The checked batch, private holder log and portable result stay separate."""
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -23,7 +23,7 @@ def arguments(cmd, source):
     source.add_argument("--example-case", action=io.Once, nargs=2, metavar=("CASE", "SHA256"),
                         help="practice with three or six original synthetic requests")
     source.add_argument("--next", action=io.Once, nargs=2, metavar=("SHIFT", "SHA256"),
-                        help="prioritize one original for a verified shift, no archive access by default")
+                        help="prioritize a verified shift, or pass a joined or later report with --received")
     holder = cmd.add_mutually_exclusive_group()
     holder.add_argument("--sample-archive", action="store_true",
                         help="build a separate synthetic deposit, attempt at most one eligible pickup")
@@ -137,6 +137,7 @@ def payload(before, report, updated):
 
 
 def exact(folder, payload, check_before, progress):
+    group.checking(folder, progress)
     progress.update(stage="pickup_files")
     expected = set(payload) | {"before"}
     for child in files.directory(folder).iterdir():
@@ -152,18 +153,32 @@ def exact(folder, payload, check_before, progress):
     check_before()
 
 
-def publish(folder, batch, payload, progress, checkpoints):
-    batch.check()
+def publish_pages(folder, payload, save_parent, progress, checkpoints):
+    """Keep a read-only recovery command for the outermost completed directory."""
     group.destination(folder).mkdir()
-    before = files.directory(folder) / "before"
-    group.publish(before, batch.entries, batch.payload, progress, checkpoints, shift.command(before, digest(batch.report)))
+    check_before = save_parent(files.directory(folder) / "before")
     checkpoints.pending = shift.command(folder, transfer.sha(payload["report.json"]))
     for name, raw in payload.items():
         io.write_new(files.directory(folder) / name, raw)
-    entries = [(before / group.name(i), pin) for i, (_, pin) in enumerate(batch.entries, 1)]
-    exact(folder, payload, lambda: group.exact(before, entries, batch.payload, progress), progress)
+
+    def check():
+        exact(folder, payload, check_before, progress)
+
+    check()
+    return check
+
+
+def publish(folder, batch, payload, progress, checkpoints):
+    def save_parent(before):
+        group.publish(before, batch.entries, batch.payload, progress, checkpoints, shift.command(before, digest(batch.report)))
+        entries = [(before / group.name(i), pin) for i, (_, pin) in enumerate(batch.entries, 1)]
+        return lambda: group.exact(before, entries, batch.payload, progress)
+
+    batch.check()
+    check = publish_pages(folder, payload, save_parent, progress, checkpoints)
     batch.check()
     # A later guard can still fail. Keep the read-only check until all sources agree.
+    return check
 
 
 def _receipt(folder, batch, report, *, checked=False):
@@ -180,10 +195,9 @@ def _receipt(folder, batch, report, *, checked=False):
 
 
 @contextmanager
-def verified_returns(batch, progress):
+def verified_returns(batch, progress, *, open_case=None):
     """Restore each distinct original inventory once per command. Verify every returned record."""
-    opened = {}
-    with ExitStack() as scope:
+    with group.originals(progress) if open_case is None else nullcontext(open_case) as restore:
         def verify(entry, slot=None):
             packet = handoff.read(entry)
             doc = packet["record"]
@@ -193,15 +207,8 @@ def verified_returns(batch, progress):
                 need(slot, "ARRIVAL_OTHER_CASE")
             original = handoff.read(batch.entries[slot - 1])
             # Never use an asserted case ID or inventory digest as the cache key.
-            inventory = group.inventory(original)
-            need(group.inventory(packet) == inventory, "PICKUP_ORIGINALS")
-            if inventory not in opened:
-                scratch = Path(scope.enter_context(
-                    TemporaryDirectory(prefix=".return-", dir=transfer.output_folder(None).parent)))
-                case, guard = handoff.rebuild(original, scratch, scratch / "checked", progress)
-                scope.callback(guard)
-                opened[inventory] = case
-            case = opened[inventory]
+            need(group.inventory(packet) == group.inventory(original), "PICKUP_ORIGINALS")
+            case = restore(original)
             verified = desk.verify(case, doc)
             need(verified["route"], "ARRIVAL_NOT_LOCATED")
             item = desk_review.Checked(entry[1], case.row(verified["route"]["turn"])["request"], verified)
@@ -302,10 +309,16 @@ def prepare_sdk(python, folder, sources, checkpoints):
 
 
 def run(args, progress, checkpoints):
-    from demo import refund_desk as desk_host
+    from demo import refund_desk as desk_host, refund_desk_follow as follow
 
     need(args.next or not (args.archive or args.received or args.select is not None), "USE_NEXT_SHIFT")
     need(not args.received or (not args.sdk_python and args.select is None), "RECEIVED_READ_ONLY")
+    if args.next:
+        source, saved = shift.load(args.next, progress)
+        if saved["schema"] in follow.PARENTS:
+            need(args.received, "FOLLOW_HANDOFF")
+            return follow.receive(source, saved, progress, arrival=args.received, out=args.out, checkpoints=checkpoints)
+        need(saved["schema"] == desk_shift.SCHEMA, "SHIFT_SCHEMA")
     sources = [files.directory(p[0]) for p in (args.next, args.example_case) if p]
     holder = archive.Archive.existing(*args.archive) if args.archive else None
     if holder:
@@ -320,7 +333,7 @@ def run(args, progress, checkpoints):
         log = files.destination(folder.with_name(folder.name + ".holder"), sources)
     audit = prepare_sdk(args.sdk_python, folder, sources, checkpoints)
     if args.next:
-        batch = shift.receive(args.next, progress)
+        batch = shift.restore(source, saved, progress)
         if args.received:
             progress.update(stage="arrival", component="after.json")
             with verified_returns(batch, progress) as verify:

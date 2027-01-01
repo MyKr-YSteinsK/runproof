@@ -1,8 +1,6 @@
 # RunProof 当前状态
 
-**2027-01-01 · [RPF-675](https://github.com/MyKr-YSteinsK/runproof/issues/564) 接班人能核对同一批退款的多份补件报告。** 两人分别补到一份文件，下一问从申请 02 变成申请 01。逐份查看遗漏一份会怎样。02 的早先错件和 03 的读回失败仍要查。[合并与独立复核](REFUND_JOIN.md) · [结果与限制](STAGE_CLOSEOUT.md#同事分头补件后先查哪一笔)
-
-首轮[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53082012914/job/164373737064)在 15 分钟时超时。现在四组检查分开运行、各自保留日志，汇总时核对四组是否全通过且检出相同提交。[如何核对](../项目源文件/RUNBOOK.md#ci-和交付) · [本轮结果](https://github.com/MyKr-YSteinsK/runproof/issues/564)
+**2027-01-01 · [RPF-676](https://github.com/MyKr-YSteinsK/runproof/issues/565) 能从合并目录接住后来交来的调查。** 同一笔 25 元，另一场调查也能证明商家已入账，原问题仍可能没人回答。接班人能分别查到账上变化、回执数量和原问答复。[实际操作](REFUND_FOLLOW.md) · [对照与限制](STAGE_CLOSEOUT.md#商家已入账原问也答了吗)
 
 ## 当前能做什么
 
@@ -18,6 +16,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 | --- | --- |
 | 多笔待查，只能补一件或已经收到新交接 | [先看选件依据，核对补件后哪笔能查账](REFUND_PICKUP.md) · [核对完整交接](REFUND_SHIFT.md) |
 | 同事分头补件，担心漏看一份或重复追问 | [合并 2 至 12 份报告，核对哪些判断变了](REFUND_JOIN.md) |
+| 合并后又收到一份调查 | [核对当时的建议、商家结果和原问题](REFUND_FOLLOW.md#接收已有交接) · [错件、更正、拒交与副本](../项目源文件/HANDOFF_INDEX.md#商家已入账原问也答了吗) |
 | 取件后断线，或同一报告有不同取件记录 | [核对原问题、保管记录与报告](REFUND_PICKUP.md#上一班尝试过取件吗) · [对照样本](../项目源文件/HANDOFF_INDEX.md#同一份报告能证明取件经过吗) |
 | 上一班还没查完，或答复后断线 | [接手已保存的进度](REFUND_DESK.md#把现场交给另一个人) · [先核对再决定是否继续](REFUND_DESK.md#启动中断后从哪里继续) |
 | 外接程序断线，已有私有交接目录 | [按申请接班与补查](REFUND_SHIFT.md#接收材料) · [只接未答的一问](REFUND_RESCUE.md#复核和接手) · [分别核对双方能说什么](REFUND_REPLY.md#断线前后分别能说什么) |
@@ -33,14 +32,14 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本机已复核。** 12 份不同报告反序提交，合并目录逐字节相同。三笔练习换目录和 Python 版本后能独立重算。6 组本机 openJiuwen 固定策略各调用一次选件工具。合并和复核没有取件、重发退款或调用云模型。[本机证据](../项目源文件/HANDOFF_INDEX.md#同事分头补件后先查哪一笔) · [本轮产品检查与 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/564)
+**本机已复核。** 489 组收件与手工重组的商家结果、建议和待办一致。75 个反例均停下。三场本机 openJiuwen 固定策略分别验证了交对、交错后纠正、拒交。续查可核对 12 次回件，复算不访问保管目录或 SDK。[本机证据](../项目源文件/HANDOFF_INDEX.md#商家已入账原问也答了吗) · [本轮产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/565)
 
 [调查台](REFUND_DESK.md#不知道文件位置时先问什么)可查看各个问法能区分几份、遇到平局如何选。答复丢失后只读核对，拒答时没有打开候选。页面文件缺失时，启动命令指向程序文件检查，保留原件和原指纹。
 
-[上一版 `5d0b6c86`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从单份保管记录复核到合并交接)的产品检查 2,528 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
+[上一版 `52dc9b42`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从分头补件到接收合并后的答复)的产品检查 2,539 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
 
 ## 当前风险与下一阶段
 
-**下一步核对[合并后又收到答复，能接上原来那一问吗](UPGRADE_ROADMAP.md#合并后又收到答复能接上原来那一问吗)。** 分清补答、独立调查和同额错单。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
+**下一步核对[两笔都只缺一件时，Agent 能给出什么有用的判断](UPGRADE_ROADMAP.md#两笔都只缺一件时agent-能给出什么有用的判断)。** 比较每种选择能让哪笔开始查账，哪些事只能等实际读回。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
 
 **模型调用暂停。** [新一组 24 条留言](UPGRADE_ROADMAP.md#接下来优先解决什么)中已核到 3 次调用，第 4 次响应未通过核对，用量未知，剩下 20 条未发。整组不评分，不补发。[历史模型调查](INVESTIGATION.md#如何判断-agent-的价值)与当前离线固定策略分开统计。

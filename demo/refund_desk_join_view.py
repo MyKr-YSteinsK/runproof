@@ -77,6 +77,15 @@ def stopped(result, en):
         print(explanation[en])
 
 
+def next_receipt(result, en):
+    pair = Path(result["folder"]), result["report_sha256"]
+    print(("For a later handoff, replace HANDOFF and SHA256 with the file and independent digest." if en else
+           "收到后续完整交接时，将 HANDOFF 和 SHA256 换成文件路径和单独保留的指纹。"))
+    print(recovery.desk_command(recovery.WALK + "desk-shift --next " + recovery.identity(pair)
+                                + " --received HANDOFF SHA256", en))
+    print("Verify this folder" if en else "复核本次目录")
+
+
 def show(result, en):
     def say(zh, english):
         return english if en else zh
@@ -135,4 +144,5 @@ def show(result, en):
     print(say("合成材料。未取件，未重发。不能确认顾客到账或此前取件经过。请将指纹与目录分开保存。",
               "Synthetic. No pickup or retry. Customer settlement and prior access unverified. Pin separately."))
     print(Path(result["page"]).as_uri() + ("#en" if en else ""))
+    next_receipt(result, en)
     print(recovery.desk_command(result["check"], en))

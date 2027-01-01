@@ -47,6 +47,7 @@ node community/openjiuwen/examples/refund_consult_pair.mjs --disconnect $py --ne
 | 一份或多份完整交接 | `desk-shift --entry FILE PIN --entry FILE PIN`。每份文件各用一个指纹。 |
 | 已保存的交接清单 | `desk-shift --check DIR PIN` 使用清单 `report.json` 的独立指纹，重建每份交接、原答、补查、待办和网页，不启动答题程序或 SDK。 |
 | 同一清单上的两份或更多补件报告 | 每份各给出 `--join DIR REPORT_PIN`。[看漏掉哪份会改变建议](REFUND_JOIN.md)。保管记录各自另存。 |
+| 合并或续查后又收到一份完整交接 | [核对原问和商家账](REFUND_FOLLOW.md)。给出上个目录和新文件各自的指纹，使用 `--next DIR PIN --received FILE FILE_PIN`。 |
 
 每行前面加 `python -E -S -B -X utf8 -m demo.refund_walk`。可加 `--en` 或 `--json`。生成时可加 `--out 新目录`。退出 **0** 表示本组未发现待复核项，**2** 表示核对通过但有待办或保留了原问题，**3** 表示停止，须检查原件、指定的文件和独立指纹。不认识的额外文件也会阻止接收。参数写错时按终端提示修正，不能只凭退出码判断成功。
 
@@ -77,6 +78,6 @@ Expect exit 3 **with a saved interruption**, 15 answers and a missing reply at h
 
 With only Python, run `desk-coach --new --en` and follow its `desk-shift --review` command to inspect the original handoffs without creating a disconnect. Use `--entry FILE PIN` once per separate handoff. Prefix these commands with `python -E -S -B -X utf8 -m demo.refund_walk`.
 
-Use [one-file triage](REFUND_PICKUP.md#english) to inspect open requests or reconcile another handoff. A refusal stays on record even after the merchant outcome becomes known. If several colleagues worked from the same shift, [check all their reports together](REFUND_JOIN.md#english).
+Use [one-file triage](REFUND_PICKUP.md#english) to inspect open requests or reconcile another handoff. A refusal stays on record even after the merchant outcome becomes known. If several colleagues worked from the same shift, [check all their reports together](REFUND_JOIN.md#english). Check [later handoffs](REFUND_FOLLOW.md#english) without reconstructing a shift by hand.
 
 For a received shift, use the original trusted source and a separately trusted report digest **before opening any page**. Run `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check DIR PIN --en`. Exit 0 means no review flag in these inputs, 2 retains outstanding work or earlier findings, and 3 stops verification. Keep all original files. No network, model request, participant, SDK or refund retry is needed for this check. The result establishes neither issuer nor completeness.

@@ -33,7 +33,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 **只能再补一件，先补哪笔？** 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --new`，[在同一批退款上试两种选择](docs/project/REFUND_PICKUP.md)。补给 #04 就能查账，补给 #01 还缺一份。多笔同样合适时，Agent 会请你选。
 
-**两位同事分头补件后，先查哪笔？** [合并两份补件报告](docs/project/REFUND_JOIN.md)，看下一问为什么从申请 02 转到 01。漏看任意一份，判断都会变。
+**两位同事分头补件后，先查哪笔？** [合并两份补件报告](docs/project/REFUND_JOIN.md)，看下一问为什么从申请 02 转到 01。漏看任意一份，判断都会变。 [接收后来的答复](docs/project/REFUND_FOLLOW.md)，看为什么商家已入账，原来的问题却还在等答复。
 
 **现在能告诉顾客钱到了吗？** 返回调查，换到第 1 笔，选「两份都在」，点 **核对给顾客的答复**。原调查第 2 步查到回执。把「按哪条路径核对」换成 **3 · 回执后查交易**。这次第 1 步就看到了回执，照抄原稿会引错。两条路径都要到第 3 步才确认商家入账，都无法证明顾客已收款。[让程序逐题答，追到它引用的原件](docs/project/REFUND_REPLY.md#程序先查回执时)。
 

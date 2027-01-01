@@ -29,7 +29,7 @@ class Batch:
     check: Callable[[], None]
 
 
-def restore(folder, saved, progress):
+def restore(folder, saved, progress, *, open_case=None):
     need(saved["schema"] == shift.SCHEMA, "SHIFT_SCHEMA")
     progress.pop("component", None)
     interrupted = None
@@ -38,7 +38,7 @@ def restore(folder, saved, progress):
         raw = single.received((folder / "rescue.json", saved["rescue_sha256"]), desk_rescue.LIMIT)
         need(raw["schema"] == desk_rescue.SCHEMA, "RESCUE_SCHEMA")
         progress.pop("component")
-        entries, inputs = rescue.restore(folder, raw, progress)
+        entries, inputs = rescue.restore(folder, raw, progress, open_case=open_case)
         progress["component"] = "rescue.json"
         interrupted = desk_rescue.verify(inputs, raw)
         progress.pop("component")
@@ -47,7 +47,7 @@ def restore(folder, saved, progress):
         pins = saved["inputs"]
         need(pins["a"] is pins["b"] is None and pins["review"] is not None, "SHIFT_INPUT")
         progress.pop("component")
-        entries, inputs = rescue.restore(folder, saved, progress)
+        entries, inputs = rescue.restore(folder, saved, progress, open_case=open_case)
     progress["component"] = "report.json"
     report = shift.rebuild(inputs, interrupted, saved)
     progress.pop("component")
@@ -60,8 +60,13 @@ def restore(folder, saved, progress):
     return Batch(entries, inputs, report, payload, check)
 
 
-def receive(pair, progress):
-    folder = files.directory(pair[0])
+def load(pair, progress):
+    group.checking(pair[0], progress)
     progress["component"] = "report.json"
-    saved = single.received((folder / "report.json", pair[1]), shift.LIMIT)
-    return restore(folder, saved, progress)
+    folder = files.directory(pair[0])
+    return folder, single.received((folder / "report.json", pair[1]), shift.LIMIT)
+
+
+def receive(pair, progress, *, open_case=None):
+    folder, saved = load(pair, progress)
+    return restore(folder, saved, progress, open_case=open_case)

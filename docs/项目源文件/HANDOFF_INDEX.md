@@ -2,6 +2,29 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 商家已入账，原问也答了吗
+
+[接收与复核](../project/REFUND_FOLLOW.md) · [结果和限制](../project/STAGE_CLOSEOUT.md#商家已入账原问也答了吗) · [RPF-676 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/565)
+
+本机材料位于 `.local/rpf-676/rev-1-20270101/`。以下两次复算均预期退出 2，申请 02 的早先错件和 03 的状态未明仍要追查。先复算再打开相应的 `index.html`。只对这些练习使用下列指纹。换来件时，从可信渠道另取对应指纹。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/rpf-676/rev-1-20270101/smoke02/direct 225f596dd5ddfc9865e5ac5faf43cdb1d9273baf2ed08fe8680b256ef42389fa
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/rpf-676/rev-1-20270101/smoke02/other 1c82b9793fa2f8f69a4bdc3fed7a316d31e548f9bb0bf2e9b4da11cfc32f3f8f
+```
+
+| 要核对什么 | 在本机目录里找什么 |
+| --- | --- |
+| 同一笔商家已入账，原问是否有答复 | `smoke02/results.json`。对比 `direct` 与 `other` 的第 2 步，只有前者答了 #07。再看 `fourth` 的同问不同答。 |
+| 重复交错件和重复交接有何不同 | `repeat02/results.json` 对比第二次交错件与重复交回整份调查。`every02/results.json` 列出 225 个答复位置和两种语言的显示核对依据。 |
+| 普通 Python 和 openJiuwen 分别做了什么 | `live01/plain`、`live02/native`、`live03/corrected`、`live04/refusal` 下的 `review.json`。检查已有两步、后续调度和旧页面重复提交。用 `history02/compared.json` 找到各份完整交接的续查结果。 |
+| 同额同号、收齐 12 次、反序和重复 | `history02/two-origins`、`boundary02/limit.json` 和 `orders01/comparison.json`。12 次后的目录是 `boundary02/step12`，可独立复算。 |
+| 改报告、漏文件、改来源和越权参数 | `negative02/blocked.json` 汇总首轮和断点后的 75 项。各次命令及退出码在对应目录的 `logs/`。前后两次检查的文件定位见 `locate01/matched.json`。 |
+| 是否跳过了原件复算 | `perf01/checks.json`、`boundary02/limit.json`。比较同一命令内恢复原案的次数、逐条复算的次数及输出指纹。换命令重新恢复。 |
+| 交付版本与来源 | `local-acceptance.json` 核对本机测试与输入，`delivery.json` 关联提交、实际检出和远端结果。 |
+
+原案和退回的交接均为合成材料。复查只能验证对应报告的依据，不能代替保管人的私有取件记录。
+
 ## 同事分头补件后先查哪一笔
 
 [练习和操作](../project/REFUND_JOIN.md) · [结果与边界](../project/STAGE_CLOSEOUT.md#同事分头补件后先查哪一笔) · [RPF-675 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/564)
@@ -985,6 +1008,7 @@ before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=9
 | 手中的材料 | 接手操作 |
 | --- | --- |
 | 同一份清单的若干单份补件目录，或一个 `runproof-desk-join/v1` 合并目录 | [合并与复核](../project/REFUND_JOIN.md#接收与独立复核)。每一份目录都要有独立取得的报告指纹。用 `--join` 合并，用 `--check` 复查，另查私有保管记录。 |
+| 合并后收到完整交接，或已收到 `runproof-desk-follow/v1` 续查目录 | [核对原问题和业务结果](../project/REFUND_FOLLOW.md)。续查目录用 `desk-shift --check DIR REPORT_PIN` 连同两层 `before/` 一起复算。 |
 | 上游清单、跨包结果或补查文件 | [按文件类型匹配原件和核对方式](#跨包对账与补查)。上游清单要用最初的来源重建。 |
 | 多份 `runproof-handoff/v1` 工单、登记清单或交接包 | [按清单收件](../project/SHIFT_HANDOFF.md#自己收发工单)。交接包可还原完整原件。只有核对表时用「只填核对表」，交回原持有人复查。 |
 | 依次交班的 2～8 批和一笔请求号 | 从[连续调查](RUNBOOK.md#三批交班练习与独立核验)按原顺序核对。若多批相互矛盾，保留每一份读回。 |

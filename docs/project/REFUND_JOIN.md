@@ -47,10 +47,12 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/team-revie
 - 不足以判断此前是否取件时，请保管人另用[原报告和私有日志](REFUND_PICKUP.md)核对。同一申请仍在等待该持有人的原件时，先从推荐中排除。已查到账目也不能替另一条调查回答问题。拒交、错件、不同答复和原程序未答的题仍可追查。
 - 终端若给出 `desk-check`，它只复查建议所依据的交接文件。合并与复核不联系任何人，不读保管目录，不追加退款。另存的指纹可以核对内容，无法证明签发人、最新状态或材料齐全。
 
+**合并后又收到完整交接？** 保留整份目录和上一次保存的指纹，直接[核对迟到的答复](REFUND_FOLLOW.md)。只收到一份调查也能接着查。
+
 ## English
 
 Two colleagues return independent reports from **one identical shift**. Follow the commands above with `--en`. Run the final practice command from step 1 twice, appending `--out .local/team-events` and then, on the original command, `--select 1 --out .local/team-ticket`. Save the two **report** digests from their separate `--check` lines without `--holder-log`. Choose `--en` or `--json` separately. Use them for `EVENTS_PIN` and `TICKET_PIN`. Supply 2–12 complete pickup folders, each with an independently retained digest. Use new output names.
 
-The original suggests request 02. Without the event log report, two requests tie. Without the ticket report, request 01 still needs two files. With both, request 01 uniquely needs the event log. Request 02 was rolled back but its earlier mismatch remains. Request 03 still has no readable transaction state. The two missing outcomes and one known outcome with an issue all require attention.
+The original suggests request 02. Without the event log report, two requests tie. Without the ticket report, request 01 still needs two files. With both, request 01 uniquely needs the event log. Request 02 was rolled back but its earlier mismatch remains. Request 03 still has no readable transaction state. The two missing outcomes and one known outcome with an issue all require attention. [Receive later handoffs](REFUND_FOLLOW.md#english) against this combined report.
 
 Transfer the complete output privately. Send its report digest separately. Verify with `--check` in trusted source before opening the page, updating the folder path if moved. Exit 2 means checked with earlier flags or review pending, 0 means checked without a review flag, 3 means stopped. Retain originals on failure. No archive access, contact, model call or new refund. Neither the report nor its digest proves issuer identity, customer settlement, completeness, freshness or earlier archive access. A suggestion grants no permission to act.
