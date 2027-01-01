@@ -49,6 +49,7 @@ def arguments(modes):
         cmd.add_argument("--sdk-python", action=io.Once, type=Path, help="verified local openJiuwen only")
         cmd.add_argument("--out", required=cmd is prep, action=io.Once, type=Path,
                          help="new folder under .local for immutable records")
+    serve.add_argument("--arena", action="store_true", help="open the interactive refund challenge when available")
     serve.add_argument("--resume", action=io.Once, nargs=2, metavar=("RECORD", "SHA256"))
     holders = serve.add_mutually_exclusive_group()
     holders.add_argument("--sample-archive", action="store_true",
@@ -151,6 +152,8 @@ class Board:
     def snapshot(self):
         route = self.doc["route"]
         cue = {"request_checked": True} if self.for_request else {}
+        if getattr(self.args, "arena", False):
+            cue["arena"] = True
         active = desk.clues.pending(self.doc)
         if self.doc["waiting"] and not self.archive and not self.doc.get("clues"):
             cue["question_options"] = desk.clues.options(self.case, self.doc)
@@ -248,7 +251,7 @@ class Board:
         self.check()
         return self.publish(doc, new=starting)
 
-    def command(self, data):
+    def command(self, data, *, progress=None):
         def accept(ok, code="BAD_INPUT"):
             if not ok:
                 raise server.Rejected(code)
@@ -314,7 +317,7 @@ class Board:
             accept(type(turn) is int and 1 <= turn <= len(self.case.rows) and data["start"] in desk.STARTS)
             accept(self.rounds < MAX_ROUNDS, "ROUND_LIMIT")
             self.check()
-            return self.publish(desk.begin(self.case, turn, data["start"], self.agent), new=True)
+            return self.publish(desk.begin(self.case, turn, data["start"], self.agent, progress=progress), new=True)
         accept(self.doc["waiting"] is not None, "DECIDED")
         active = desk.clues.pending(self.doc)
         if op in ("clues", "one", "range", "answer", "reuse"):
@@ -360,7 +363,7 @@ class Board:
         accept(item in consult.NO_FILE or
                (self.archive is None and type(item) is int and 1 <= item <= len(self.case.rows)))
         self.check()
-        return self.publish(desk.deliver(self.case, self.doc, item, self.agent))
+        return self.publish(desk.deliver(self.case, self.doc, item, self.agent, progress=progress))
 
 
 def opening_copy(doc):

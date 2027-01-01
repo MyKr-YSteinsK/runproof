@@ -1,5 +1,7 @@
 # RunProof 当前状态
 
+**2027-01-01 · [RPF-681](https://github.com/MyKr-YSteinsK/runproof/issues/570) [现场挑战](REFUND_DESK.md#现场挑战)** 把选件、逐步查账、自己先判断、两版推演与交接放在同一条路径。下方命令加 `--arena` 直接进入。已用同一组合成原件在本机规则和 openJiuwen 固定策略下对照三种结果，均无重发。
+
 **2027-01-01 · [RPF-680](https://github.com/MyKr-YSteinsK/runproof/issues/569) 能查出只修第一处还会漏掉的错误。** 空回执时两版程序都想重发，改成先查交易再交还给它们。一版能报告回滚，另一版又想再退一次。两次提议都被拦下。[第一次试](REFUND_INTERVENTION.md) · [核对工作流的实际作答](STAGE_CLOSEOUT.md#改对一步后谁来查)
 
 ## 当前能做什么

@@ -4,6 +4,16 @@
 
 **A refund times out. Is it safe to try again?** Stop and check. The same timeout can follow a committed refund, a rollback or a transaction whose outcome is still unknown. RunProof is an **Agent Reliability** project that checks proposed actions against independent business records and lets the next operator verify the decision.
 
+## Take the live challenge
+
+From trusted source with CPython 3.11 or 3.12 and SQLite, run this once for **three new synthetic refunds**. No keys or cloud model required.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk --new --arena --en
+```
+
+Open the complete private localhost URL. Choose **02 → Send decoy → Send match**. Watch the ledger read count, decide whether to retry, then compare two agents on the same evidence. Try 01 and 03 for different outcomes. Expand a step to inspect its input and reply. Use **Full desk** for the controls below. If you already have a saved case, [reuse it](docs/project/REFUND_DESK.md#english) with `--arena`.
+
 ## Hand the agent the wrong file first
 
 Already ran the [six openJiuwen requests](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)? Reuse that run with [`--source`](docs/project/REFUND_DESK.md#english). If you have a saved investigation, use `--case`. To let someone else take the first question later, [prepare a checked handoff](docs/project/REFUND_DESK.md#english) without leaving a server running.

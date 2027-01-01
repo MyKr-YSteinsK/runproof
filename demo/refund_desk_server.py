@@ -16,6 +16,8 @@ ASSETS = {"/": ("refund_desk.html", "text/html"), "/desk.js": ("refund_desk.js",
           "/range.js": ("refund_desk_range.js", "text/javascript"),
           "/retest.js": ("refund_desk_retest.js", "text/javascript"),
           "/duel.js": ("refund_desk_duel.js", "text/javascript"),
+          "/arena.js": ("refund_desk_arena.js", "text/javascript"),
+          "/arena.css": ("refund_desk_arena.css", "text/css"),
           "/lab.css": ("refund_desk_lab.css", "text/css"),
           "/coach.css": ("refund_desk_coach.css", "text/css"),
           "/drill.css": ("refund_desk_drill.css", "text/css"),
@@ -62,7 +64,8 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         self.send_response(code)
         self.send_header("Content-Type", mime + "; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
+        if body is not None:
+            self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
@@ -70,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Connection", "close")
         self.end_headers()
-        if self.command != "HEAD":
+        if self.command != "HEAD" and body is not None:
             self.wfile.write(body)
 
     def one(self, name):
@@ -87,6 +90,32 @@ class Handler(BaseHTTPRequestHandler):
         mime, page = self.server.pages[self.path]
         self.reply(200, page, mime)
 
+    def stream(self, command):
+        # HTTP/1.0 closes after the last line. A lost reader must not interrupt a save.
+        self.reply(200, None, "application/x-ndjson")
+        connected = True
+
+        def emit(row):
+            nonlocal connected
+            if connected:
+                try:
+                    self.wfile.write(canonical(row) + b"\n")
+                except OSError:
+                    connected = False
+
+        def progress(step, action):
+            emit({"step": step, "action": action})
+
+        try:
+            snapshot = self.server.desk.command(command, progress=progress)
+        except Rejected as exc:
+            emit({"rejected": str(exc)})
+        except Exception as exc:
+            self.server.failure = exc
+            emit({"error": "DESK_STOPPED"})
+        else:
+            emit({"saved": snapshot})
+
     def do_POST(self):
         if not (self.local() and self.path == "/desk" and self.one("Origin") == self.server.origin and
                 self.one("Content-Type") == "application/json" and
@@ -102,6 +131,9 @@ class Handler(BaseHTTPRequestHandler):
             command = strict(raw)
         except (ValueError, RecursionError):
             return self.send_error(400)
+        if (self.one("Accept") == "application/x-ndjson" and type(command) is dict
+                and command.get("op") in ("begin", "deliver")):
+            return self.stream(command)
         try:
             result = self.server.desk.command(command)
         except Rejected as exc:

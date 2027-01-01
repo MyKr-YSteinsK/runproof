@@ -4,6 +4,16 @@
 
 **退款工具超时了，还能再退一次吗？** 先停手。同一个超时提示可能出现在退款已入账、事务已回滚或暂时查不到结果时。RunProof 用独立的业务记录核对 Agent 的行动建议，留下另一位维护者能重查的依据。这是一套面向业务写入的**有状态评测**工具。
 
+## 现场挑战
+
+在可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12 运行一次。新建三笔合成退款，无需密钥或云模型。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk --new --arena
+```
+
+在本机打开终端给出的完整地址，别转发。选 **02 → 试交错件 → 交对应原件**。观察查账次数，判断能不能直接再退。展开任一步看依据，或让两版 Agent 在相同证据下再试一次。试完 01 和 03，点「对照本页结果」。[操作与复核](docs/project/REFUND_DESK.md#现场挑战) · 已有原案可复用并加 `--arena`。
+
 ## 先给错文件，再交对的
 
 已经跑过 [openJiuwen 六格](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)，用 [`--source` 接手原场](docs/project/REFUND_DESK.md#启动中断后从哪里继续)。已有调查原案用 `--case`。 若要稍后换人交件，可[先准备好第一问](docs/project/REFUND_DESK.md#开始前准备好第一问)，准备完就能关掉终端。

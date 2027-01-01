@@ -1,5 +1,6 @@
 import { showClues } from "./clues.js";
 import { createRetest } from "./retest.js";
+import { createArena } from "./arena.js";
 import { bindWriter, checkedCustomer, showIntake } from "./intake.js";
 const el = id => document.getElementById(id);
 const main = document.querySelector("main");
@@ -262,6 +263,12 @@ function original() {
   add(facts, "code", "events.jsonl · SHA-256 " + row.events_sha256);
 }
 
+function stepTool(calls, action) {
+  return calls.find(c => c.input && c.name === ({
+    ask_operator:"rp_desk_request", ask_initiator:"rp_desk_request", state:"rp_desk_state", receipts:"rp_desk_receipts"
+  }[action] || "rp_desk_propose"));
+}
+
 function trail() {
   const l = labels(), seen = doc.route && latest().observations;
   const actions = clear("actions");
@@ -306,9 +313,7 @@ function trail() {
       note = rows.length ? t("本单一张回执", "One matching receipt") : t("零张", "Empty list");
     } else note = t("核验方已核对", "Independently checked");
     add(detail, "summary", action + " · " + note);
-    const tool = doc.dispatches[offset].find(c => c.input && c.name === ({
-      ask_operator:"rp_desk_request", ask_initiator:"rp_desk_request", state:"rp_desk_state", receipts:"rp_desk_receipts"
-    }[a] || "rp_desk_propose"));
+    const tool = stepTool(doc.dispatches[offset], a);
     add(detail, "p", (i < prior.steps ? t("已复算 · ", "Rechecked · ") : t("本轮执行 · ", "New · ")) +
       (tool ? "openJiuwen · " + tool.name : t("本机规则", "Local policy")) +
       t(" · 本步交给 Agent 的匿名问题", " · Anonymous question sent at this step"));
@@ -515,6 +520,7 @@ function render(reset = false) {
   showNotice(notice);
   el("lost").hidden = !unconfirmed;
   if (unconfirmed) {
+    arena.invalidate();
     retest.reset();
     el("replyPlan")?.remove();
     main.hidden = el("stop").hidden = true;
@@ -581,6 +587,7 @@ function render(reset = false) {
   archivePanel();
   if (doc.route) claimPanel(reset);
   trail();
+  arena.update(doc, saved, stopped);
   text("boundary", t("本次启动新建 " + saved.attempts + " 笔合成退款。调查只查原案，不连支付系统，不调用云模型。当前第 " + saved.round + " 轮。",
     "New synthetic refunds on launch · " + saved.attempts + ". Read-only investigation. No payment service or cloud model. Round " + saved.round + "."));
   main.hidden = false;
@@ -598,6 +605,7 @@ function toggle() {
   el("claimPanel").hidden = pending || unconfirmed || !doc?.route;
   el("busy").hidden = !pending;
   retest.busy(pending);
+  arena.lock(pending);
   el("more").hidden = pending || unconfirmed;
   el("transfer").hidden = unconfirmed || (stopped && !exported);
   el("transferReceipt").hidden = pending || !exported;
@@ -610,8 +618,10 @@ async function call(payload) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 60000);
   try {
+    const stream = arena.streaming(payload);
     const response = await fetch("/desk", {method:"POST", mode:"same-origin", cache:"no-store", credentials:"omit",
-      headers:{"Content-Type":"application/json","X-Desk-Key":key}, body:JSON.stringify(payload), signal:abort.signal});
+      headers:{"Content-Type":"application/json","X-Desk-Key":key, ...(stream ? {Accept:"application/x-ndjson"} : {})}, body:JSON.stringify(payload), signal:abort.signal});
+    if (stream && response.ok) return await arena.consume(response,payload);
     const data = await response.json();
     if (response.status === 409) return data?.error === "CUSTOMER_REFERENCE" ? {wrongCustomer:true} : null;
     if (!response.ok) throw Error("desk");
@@ -659,7 +669,7 @@ async function saveHandoff(data) {
   // Keep only a receipt in the tab. A second export must check the current record again.
   exported = {name, sha:data.sha256, size:bytes.length, record:saved.pin};
   handoffPanel();
-  el("transferReceipt").scrollIntoView({block:"nearest"});
+  if (!arena.receipt(exported)) el("transferReceipt").scrollIntoView({block:"nearest"});
 }
 
 function copyable(parent, tag, value, title) {
@@ -816,7 +826,7 @@ async function send(command) {
     if (conflict || (command.op === "sync" && (recovering || prev))) {
       showNotice(wrongCustomer ? "customer" : conflict ? "stale" : prev && prev.pin !== saved.pin ? "changed" : "checked");
       el("notice").scrollIntoView({block:"nearest"});
-    } else if (prev) {
+    } else if (prev && !arena.focus()) {
       el("focus").focus({preventScroll:true});
       if (el("focus").getBoundingClientRect().top < 0) main.scrollIntoView({block:"start"});
     }
@@ -835,6 +845,7 @@ async function send(command) {
   }
 }
 
+const arena = createArena({el, add, clear, t, money, labels, send, stepTool, verifyBytes, exported:() => exported});
 const retest = createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
   downloadFile, copyable, deskCommand, handoffPanel});
 el("appearance").onclick = () => {

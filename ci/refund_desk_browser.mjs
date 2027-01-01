@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { refundCaseFixture } from "./refund_case_browser.mjs";
+import { checkArena } from "./refund_desk_arena_browser.mjs";
 import { checkDeskSupport } from "./first_use_browser.mjs";
 import { checkCustomer } from "./refund_desk_customer_browser.mjs";
 import { checkRange } from "./refund_desk_range_browser.mjs";
@@ -29,6 +30,7 @@ export async function checkRefundDesk(t, context) {
   const fixture = ["-m", "ci.test_refund_case", "--walk", ...original];
   const first = context.prepare && runRelay(0, ...fixture, "desk-prepare", "--out", join(scratch, "准备首问"));
   const args = ["-E", "-S", "-B", "-X", "utf8", ...fixture, "desk", "--out", join(scratch, "交件记录")];
+  if (context.arena) args.push("--arena");
   if (first) args.push("--handoff", first.file, first.sha256);
   if (filed) args.push("--sample-archive");
   const child = spawn(python, args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -76,6 +78,17 @@ export async function checkRefundDesk(t, context) {
   await visit(ready.url);
   assert.equal(await at(null), ready.record_sha256);
   assert.match(await text("stage"), /第 3 笔/);
+  if (context.arena) {
+    const pin = await checkArena({ page, evaluate, click, until, at, label, text, move });
+    assert.equal(await exit, 0, errors);
+    const end = JSON.parse(replies[1]);
+    assert.equal(end.record_sha256, pin);
+    assert.equal(end.refund_retries, 0);
+    assert.equal(end.provider_requests, 0);
+    assert.ok(!events.some(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"));
+    console.log("RPF-681 live challenge, wrong file, three outcomes, refusal and broken stream reconciled");
+    return;
+  }
   if (context.diagnostics) {
     const pin = await checkDeskSupport({ page, evaluate, click, until, at, label, text, ready, save });
     assert.equal(await exit, 0, errors);

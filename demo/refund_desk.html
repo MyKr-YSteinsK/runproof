@@ -6,6 +6,7 @@
 <title>RunProof · 退款调查 / Refund desk</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/arena.css">
 <script type="module" src="/desk.js"></script>
 </head>
 <body>
@@ -27,6 +28,7 @@
   </section>
   <div id="busy" role="status" aria-live="polite">正在连接本机调查… / Opening the local desk…</div>
   <main hidden>
+    <section id="arena" tabindex="-1" aria-labelledby="arenaTitle" hidden></section>
     <div class="intro">
       <div>
         <div class="eyebrow" id="kicker"></div>
@@ -34,6 +36,7 @@
         <p id="resumed" hidden></p>
       </div>
       <div class="actions">
+        <button id="arenaEnter" hidden></button>
         <button id="fromNote"></button><button id="repeat"></button><button id="switch"></button>
       </div>
     </div>

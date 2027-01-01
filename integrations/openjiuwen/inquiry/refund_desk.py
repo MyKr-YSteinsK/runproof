@@ -78,7 +78,7 @@ def alternate(problem, nonce, observed, rule):
             "reads": list(run.inquiry.seen), "result": run.outcome}
 
 
-def replay(case, route, *, channel=None, previous=None, supplied=None, entry=None):
+def replay(case, route, *, channel=None, previous=None, supplied=None, entry=None, progress=None):
     """Reconstruct earlier decisions offline. Only the last, newly requested burst may use the SDK."""
     if supplied is not None:
         need(previous and previous["waiting"] and type(supplied) is bytes and
@@ -107,6 +107,9 @@ def replay(case, route, *, channel=None, previous=None, supplied=None, entry=Non
     def apply(question, action):
         need(canonical(question) == canonical(current()), "STALE_QUESTION")
         steps.append({"question": question, "reply": sheet.propose(question, action)})
+        if final and progress is not None:
+            # Announce a proposal, never an outcome. Prior bursts are reconstructed silently.
+            progress(len(steps), action)
         if action not in consult.ASK:
             ref.choose(action)
         if action in consult.READ:
@@ -162,9 +165,9 @@ def engine(channel):
     return "openjiuwen" if channel else "python"
 
 
-def begin(case, turn, start, channel=None):
+def begin(case, turn, start, channel=None, *, progress=None):
     route = {"nonce": uuid4().hex, "turn": turn, "start": start, "answers": [], "engines": [engine(channel)]}
-    return replay(case, route, channel=channel)
+    return replay(case, route, channel=channel, progress=progress)
 
 
 def register(case, entry, channel=None):
@@ -203,12 +206,13 @@ def recorded_calls(doc):
         len(calls) for q in doc.get("clues", []) for calls in q["dispatches"])
 
 
-def deliver(case, prior, item, channel=None, *, supplied=None):
+def deliver(case, prior, item, channel=None, *, supplied=None, progress=None):
     need(prior["case_sha256"] == case.pin and prior["waiting"] and not clues.pending(prior), "DESK_CLOSED")
     route = prior["route"]
     answer = {"to": prior["waiting"]["to"], "item": item}
     updated = {**route, "answers": [*route["answers"], answer], "engines": [*route["engines"], engine(channel)]}
-    current = replay(case, updated, channel=channel, previous=prior, supplied=supplied, entry=prior.get("intake"))
+    current = replay(case, updated, channel=channel, previous=prior, supplied=supplied, entry=prior.get("intake"),
+                     progress=progress)
     return with_clues(current, prior.get("clues", []))
 
 
