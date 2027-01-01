@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从交件影响到程序分歧
+
+[RPF-677 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/566#issuecomment-8274620581)对应 [`6951d30b`](https://github.com/MyKr-YSteinsK/runproof/tree/6951d30b79955b157a2a727aef438aff493c3505)。[产品 2,560 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53097968852/job/164426636310)，五个作业检出一致。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53097968775/job/164424166313)必需 987 项，982 通过、5 项允许跳过，两项必需缺口均为 0。
+
+[交错一次后还有机会吗](../project/STAGE_CLOSEOUT.md#交错一次后还有机会吗)记录 225 处答复后的紧邻行动。六场脚本调度与本机复算分开记录。[复查原结果](../项目源文件/HANDOFF_INDEX.md#交错一次后还有机会吗)使用原版本。`.local/rpf-677/rev-1-20270101/delivery.json` 收录 1,130 项，SHA-256 为 `dc01071e499d166529ce2a9de0d57d4ec0dec64b913db5f183f4d92ba22129cc`。
+
 ## 2027-01-01 从接收后续交接到判断交件影响
 
 [RPF-676 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/565#issuecomment-8273702727)对应 [`7b81dc7c`](https://github.com/MyKr-YSteinsK/runproof/tree/7b81dc7c45b1299b6255b52c3d73ea65008e2e2c)。[产品 2,549 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53091587161/job/164407504009)，五个作业检出一致。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53091587185/job/164404155273)必需 987 项，982 项通过、5 项允许跳过，两个必需缺口均为 0。

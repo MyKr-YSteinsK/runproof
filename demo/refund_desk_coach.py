@@ -12,7 +12,7 @@ from demo import refund_desk_coach_sdk as sdk, refund_desk_coach_view as view, r
 from demo import refund_desk_reply as reply, refund_desk_retest as single, refund_desk_review as group
 from demo import refund_relay_files as files, refund_transfer as transfer, verify_refunds
 from integrations.openjiuwen.inquiry import desk_coach as coach, desk_probe as probe, desk_review, refund_sheet as sheet
-from integrations.openjiuwen.inquiry import desk_coach_compare as comparison
+from integrations.openjiuwen.inquiry import desk_coach_compare as comparison, desk_diagnosis as diagnosis
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
 
 
@@ -24,6 +24,9 @@ def arguments(modes):
     source.add_argument("--new", action="store_true", help="create three synthetic requests once")
     source.add_argument("--compare", action=io.Once, nargs=4, metavar=("BEFORE", "SHA256", "AFTER", "SHA256"),
                         help="compare two separately checked single-program runs from one desk-lab")
+    source.add_argument("--diagnose", action="append", nargs=2, metavar=("FOLDER", "SHA256"),
+                        help="find the fewest distinguishing questions in a comparison, the four examples, "
+                             "or 2 to 6 independent single-program runs from one lab")
     source.add_argument("--entry", action="append", nargs=2, metavar=("HANDOFF", "SHA256"),
                         help="complete desk handoff and digest, repeat up to 12 times")
     for flag, label, help_text in (
@@ -133,11 +136,18 @@ def replay_checked(data, saved, progress):
     return report
 
 
+def _read(pair, progress):
+    folder = files.directory(pair[0])
+    progress.update(stage="bundle", component="report.json")
+    return folder, single.received((folder / "report.json", pair[1]), coach.LIMIT)
+
+
 def receive(pair, progress):
     """The standalone coach also requires its exact rendered page."""
-    folder = files.directory(pair[0])
-    progress.update(stage="bundle")
-    saved = single.received((folder / "report.json", pair[1]), coach.LIMIT)
+    return _verify(*_read(pair, progress), progress)
+
+
+def _verify(folder, saved, progress):
     data, report = rebuild(folder, saved, progress)
     payload = render(data, report)
 
@@ -209,19 +219,27 @@ def compare(pairs, folder, progress, checkpoints):
 
 
 def run(args, progress, checkpoints):
+    from demo import refund_desk_diagnosis
+
     need(not (args.check and args.out), "CHECK_READ_ONLY")
     need(not getattr(args, "on_disconnect", None) or args.stdio, "RESCUE_STDIO_REQUIRED")
-    need(not ((args.check or args.compare) and (args.stdio or args.rule or args.reviewer)), "CHECK_READ_ONLY")
+    need(not ((args.check or args.compare or args.diagnose) and (args.stdio or args.rule or args.reviewer)),
+         "CHECK_READ_ONLY")
     if args.reviewer:
         need(args.reviewer == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
     if args.check:
-        folder, report, _ = receive(args.check, progress)
+        folder, saved = _read(args.check, progress)
+        if saved["schema"] == diagnosis.SCHEMA:
+            return refund_desk_diagnosis.receive(folder, saved, progress)
+        folder, report, _ = _verify(folder, saved, progress)
         dispatched = None
     else:
         local = files.ROOT / ".local"
         local.mkdir(exist_ok=True)
         folder = files.destination(args.out or local / ("desk-coach-" + uuid4().hex), [])
         recovery.argument(folder)
+        if args.diagnose:
+            return refund_desk_diagnosis.save(args.diagnose, folder, progress, checkpoints)
         if args.reviewer:
             files.destination(folder.with_name(folder.name + ".react"), [])
         if args.compare:
@@ -250,11 +268,16 @@ def main(args):
         reason = str(exc) if type(exc) is ValueError and re.fullmatch("[A-Z_0-9]{2,80}", str(exc)) else "CHECK_INPUT"
         result = {"status": "COACH_STOPPED", "reason": "INTERRUPTED" if isinstance(exc, KeyboardInterrupt) else reason,
                   "slot": progress.get("slot"), "turn": progress.get("turn"), "side": progress.get("side"),
+                  "source": progress.get("source"), "component": progress.get("component"),
                   "writes_authorized": False, **checkpoints.stopped(progress)}
     if args.json:
         print(canonical(result).decode())
     elif result["status"] == "COACH_STOPPED":
         view.stopped(result, args.en)
+    elif result["report"]["schema"] == diagnosis.SCHEMA:
+        from demo import refund_desk_diagnosis_view
+
+        refund_desk_diagnosis_view.show(result, args.en)
     else:
         view.show(result, args.en)
     if result["status"] == "COACH_STOPPED":

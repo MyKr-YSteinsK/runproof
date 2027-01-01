@@ -2,6 +2,21 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 哪几步能分清六套程序
+
+[RPF-678 检出与验收](https://github.com/MyKr-YSteinsK/runproof/issues/567) · [首次练习](../project/REFUND_DIAGNOSIS.md) · [样本范围](../project/STAGE_CLOSEOUT.md#哪几步能分清六套程序)
+
+**已有本机合成答卷。** 从对应版本的可信源码根目录运行下列命令。第一行核对四套示例，第二行核对六份单程序答卷。两次均退出 2，有记录仍须复核。通过后打开各目录的 `index.html`。随库示例新建七份交接，与这组九份的编号和数量不同。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/rpf-678/rev-1-20270101/smoke04/builtin 5e6488deef81bb0a25b0b2201ab11eb99f81f4f923bde3bad42aa117fc613282
+python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/rpf-678/rev-1-20270101/smoke04/all 74f29f4dcba089822c20f4823717fa770205cde731d8453d2f6401f794e608c3
+```
+
+在第一个页面看程序 1 和 2，重发提议从第 2 步推迟到第 3 步。第二个页面看程序 2 和 3，第 2 步只在单问时答得不同。原件和答卷要和报告一同保留。报告指纹与来源指纹分开核对。
+
+本机根目录为 `.local/rpf-678/rev-1-20270101/`。选题前的独立枚举见 `earlier01/baseline.json`，SHA-256 为 `15b50208580ae797bd0fa937c0e0be170dbf578ef312c189f6ec70a4c3749621`。原答卷在 [RPF-666](https://github.com/MyKr-YSteinsK/runproof/issues/555) 留存。12 份目录共 240 个文件的核对结果见 `preserve01/preserved.json`。每组最少题目的选法见 `subsets01/subsets.json`。完整交付记录见 `delivery.json`。
+
 ## 交错一次后还有机会吗
 
 [交件前后操作](../project/REFUND_CHOICES.md) · [结果与限制](../project/STAGE_CLOSEOUT.md#交错一次后还有机会吗) · [RPF-677 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/566)

@@ -1,0 +1,114 @@
+/* The question list and full outcomes sit beside the unmodified replay viewer. */
+#diagnosis { min-height:100vh; background:var(--surface) }
+#diagnosis > .sh-page { max-width:1280px }
+.dx-lead { padding:34px 0 28px; display:grid; grid-template-columns:1fr minmax(270px,30%); gap:32px; align-items:center }
+.dx-lead h1 { font-weight:700; margin:9px 0 6px; font-size:clamp(24px,2.35vw,33px) }
+.dx-lead p { font-size:15px; margin:0 }
+.dx-note { padding:3px 0 3px 22px; border-left:2px solid var(--line); color:var(--text) }
+.dx-note p,.dx-caption,.dx-why p,.dx-proof summary,.dx-links,.dx-id { font-size:13px }
+.dx-note p { margin-top:5px }
+.dx-layout { display:grid; grid-template-columns:clamp(247px,26%,306px) minmax(0,1fr); gap:0; align-items:stretch;
+  border:1px solid var(--line); border-radius:13px; overflow:hidden; box-shadow:0 4px 14px #17213704 }
+.dx-rail { min-width:0; background:var(--canvas); border-right:1px solid var(--line); padding:24px 16px }
+.dx-pick label,.dx-pick select { display:block; width:100%; font-weight:600 }
+.dx-pick select { font-size:13px; padding:0 8px; margin:8px 0 18px; text-overflow:ellipsis }
+.dx-menu { display:grid; gap:5px }
+.dx-menu button { display:flex; justify-content:flex-start; text-align:left; padding:11px 10px; gap:11px;
+  background:transparent; border:1px solid transparent; min-height:64px; width:100% }
+.dx-menu button small,.dx-index,.dx-id span,.dx-why summary,.dx-list small { font-size:12px; color:var(--muted); font-weight:500 }
+.dx-menu small { display:block; padding-top:4px }
+.dx-menu button:hover { border-color:var(--line); background:var(--surface) }
+.dx-menu button[aria-pressed=true] { background:var(--surface); border-color:var(--line);
+  box-shadow:0 1px 4px #17213709; color:var(--strong) }
+.dx-index { display:grid; place-content:center; width:29px; height:29px; flex:none; border-radius:50%;
+  font-family:var(--mono); border:1px solid var(--line) }
+.dx-menu [aria-pressed=true] .dx-index { color:var(--surface); background:var(--accent); border-color:var(--accent) }
+.dx-why { border-top:1px solid var(--line); margin:17px 3px 0; padding:15px 0 0 }
+.dx-why summary { font-size:13px; color:var(--strong) }
+.dx-why summary,.dx-proof summary { cursor:pointer; padding:5px 0; font-weight:580 }
+.dx-case { min-width:0; padding:clamp(17px,2.2vw,32px) }
+.dx-case h2 { font-size:clamp(18px,1.7vw,23px); margin:9px 0 18px; line-height:1.4; text-wrap:balance }
+.dx-strip,.dx-group h2,.dx-id,.dx-links,.dx-back { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+.dx-strip,.dx-id { justify-content:space-between }
+.dx-strip > :last-child,.dx-group h2 span { color:var(--muted); font-weight:530; font-size:13px }
+.dx-facts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:13px 0;
+  border-block:1px solid var(--line); row-gap:15px }
+.dx-facts > div { padding-left:16px; border-left:1px solid var(--line) }
+.dx-facts > div:first-child { padding:0; border:none }
+.dx-facts dt { color:var(--muted); font-size:12px }
+.dx-facts dd { font-size:16px; margin-top:3px; font-weight:630 }
+.dx-caption { color:var(--text); font-weight:550 }
+.dx-lanes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:18px 0 14px }
+.dx-lane { padding:15px 17px; min-width:0; box-shadow:none; border:0; border-top:3px solid var(--accent); background:var(--canvas); border-radius:3px 3px 8px 8px }
+.dx-lane:has(.dx-red) { border-color:var(--danger) }
+.dx-action { font-size:20px; display:block; line-height:1.38; margin:12px 0 5px }
+.dx-red { color:var(--danger); font-weight:600 }
+.dx-lane > button,.dx-links button,.dx-back button { font-size:13px; min-height:34px; padding:5px 11px }
+.dx-lane > button { margin:14px 0 4px }
+.dx-lane p { font-size:13px; margin-top:6px }
+.dx-flow { list-style:none; display:grid; gap:7px; padding:13px 0 0; margin:13px 0 0; border-top:1px solid var(--line) }
+.dx-flow li { display:flex; gap:10px; font-size:13px }
+.dx-flow span { color:var(--muted); font-family:var(--mono); flex:none; white-space:nowrap }
+.dx-flow strong { min-width:0 }
+.dx-mark,.dx-links [aria-pressed=true] { color:var(--strong) }
+.dx-links [aria-pressed=true] { border-color:var(--accent); background:var(--tint) }
+.dx-end { font-weight:600 }
+.dx-proof { min-width:0; margin-top:6px; color:var(--text) }
+.dx-proof pre { font-size:12px; color:var(--ink); overflow-wrap:anywhere; white-space:pre-wrap; overflow:auto;
+  max-height:270px; margin-top:6px; padding:10px; background:var(--surface); border:1px solid var(--line); border-radius:7px }
+#dxLater { color:var(--surface); background:var(--accent); border:1px solid var(--accent); padding:9px 15px }
+#dxLater:hover { background:var(--strong) }
+.dx-finding { font-weight:660; color:var(--ink); font-size:16px; margin-top:14px }
+.dx-links { border-top:1px solid var(--line); margin-top:19px; padding-top:16px; gap:7px }
+.dx-links span { margin-right:6px; font-weight:600 }
+.dx-group,.dx-summary { padding:30px 0 0 }
+.dx-group h2,.dx-summary h2 { font-size:19px }
+.dx-list { margin-top:15px; border-bottom:1px solid var(--line) }
+.dx-list button { border-radius:0; width:100%; border:none; border-top:1px solid var(--line);
+  display:grid; grid-template-columns:15% 24% minmax(0,1fr) 17%; padding:12px; gap:10px; text-align:left }
+.dx-list button[aria-pressed=true] { background:var(--tint); box-shadow:inset 3px 0 var(--accent) }
+.dx-list small { justify-self:end; text-align:right }
+.dx-summary > div { display:grid; grid-template-columns:1fr repeat(4,1.3fr); padding:8px 0; font-size:13px; gap:8px }
+.dx-summary h2 { margin-bottom:9px }
+.dx-summary .dx-proof { margin:12px 0 24px }
+.dx-back { position:sticky; top:0; z-index:3; padding:10px 4%; background:var(--canvas); border-bottom:1px solid var(--line) }
+#diagnosis button,#diagnosis select { scroll-margin-block:60px }
+@media(max-width:870px) {
+  .dx-lead { grid-template-columns:1fr; padding:23px 0; gap:12px }
+  .dx-note { padding:0; border:none }
+  .dx-note strong { font-size:13px; font-weight:550; color:var(--muted) }
+  .dx-note p { display:none }
+  .dx-layout { display:block }
+  .dx-rail { padding:15px; border:0; border-bottom:1px solid var(--line) }
+  .dx-pick { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+  .dx-pick label { width:auto }
+  .dx-pick select { width:fit-content; max-width:100%; margin:0 }
+  .dx-menu { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:10px }
+  .dx-menu button { gap:7px; padding:7px }
+  .dx-why { margin-top:9px; padding-top:5px }
+  .dx-list button { grid-template-columns:1fr 1.5fr; padding:11px 8px; font-size:13px; gap:4px 8px }
+  .dx-list button > :nth-child(3) { grid-row:2; grid-column:1 / -1 }
+  .dx-list button small:not(:empty) { grid-row:3; grid-column:1 / -1; justify-self:start }
+  .dx-list small:empty { display:none }
+}
+@media(max-width:580px) {
+  #diagnosis > .sh-page { padding-inline:14px }
+  .dx-menu strong,.dx-menu button small { font-size:12px }
+  .dx-menu small { text-wrap:balance }
+  .dx-lead { gap:6px; padding:18px 0 }
+  .dx-lead p { font-size:14px }
+  .dx-rail { padding:12px }
+  .dx-index { display:none }
+  .dx-menu button { min-height:54px }
+  .dx-case { padding:15px 12px }
+  .dx-facts { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .dx-facts > div:nth-child(odd) { padding:0; border:none }
+  .dx-lanes { gap:8px }
+  .dx-lane { padding:12px 9px }
+  .dx-id { gap:3px }
+  .dx-action { font-size:16px }
+  .dx-lane p,.dx-lane > button,.dx-lane .dx-red:not(.dx-action),.dx-lane .dx-proof summary { font-size:12px }
+  .dx-flow li { font-size:12px; gap:4px }
+  .dx-summary > div { grid-template-columns:1fr 1fr; gap:4px 10px; border-bottom:1px solid var(--line) }
+  .dx-summary > div strong { grid-column:1 / -1 }
+}

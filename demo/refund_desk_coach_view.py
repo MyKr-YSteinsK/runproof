@@ -113,6 +113,10 @@ def show(result, en):
     print(say("核对程序 1 当时能对顾客说什么。可更换序号，接手者另加 --reviewer。",
               "Check what program 1 could say at each step. Change the number or add --reviewer for the handover."))
     source = recovery.identity((result["folder"], result["report_sha256"]))
+    if len(report["programs"]) > 1:
+        print(say("先对照最少的几道分歧题，再检查两边共同的风险。",
+                  "Start with the fewest distinguishing questions, then review shared risks."))
+        print(recovery.desk_command(recovery.WALK + "desk-coach --diagnose " + source, en))
     print(recovery.desk_command(recovery.WALK + "desk-reply --coach " + source + " --program 1", en))
     review = recovery.identity((Path(result["folder"]) / "review", report["origin"]["inputs"]["review"]))
     print(say("回到这批原始交接，按申请查看商家账和待办。",
@@ -131,6 +135,11 @@ def stopped(result, en):
         return english if en else zh
 
     print(say("整场复测已中止", "Full replay stopped"), result["reason"])
+    if result.get("source"):
+        print(say("第 %d 份复测", "Replay %d") % result["source"])
+    if result.get("component") or result.get("side"):
+        print(say("核对位置", "Check location"),
+              "/".join(v for v in (result.get("side"), result.get("component")) if v))
     if result["slot"]:
         print(say("交接 #%02d", "Handoff #%02d") % result["slot"])
     if result["turn"]:
@@ -140,6 +149,12 @@ def stopped(result, en):
     if result["reason"] == "COACH_DIFFERENT_LAB":
         print(say("请用同一份 desk-lab 目录及其指纹重测两版。分别新建的实验台不能混比。",
                   "Run both versions with the same desk-lab folder and digest. Fresh labs cannot be compared."))
+    elif result["reason"] == "DIAGNOSIS_COUNT":
+        print(say("用一个含两版或四套示例的目录，或分别给出同一实验台上 2 至 6 份单程序复测。",
+                  "Use a pair, the four examples or 2 to 6 single-program runs from one lab."))
+    elif result["reason"] == "COACH_DUPLICATE":
+        print(say("同一轮答卷不能作为另一版。请保留各自独立运行的记录。",
+                  "A copy of a round is not another program. Supply independent runs."))
     elif result["reason"] == "OUTPUT_EXISTS":
         print(say("保留已有目录，用另存的指纹复核。", "Keep the existing folder and check its independent digest."))
     elif result["stage"] == "coach_sdk":

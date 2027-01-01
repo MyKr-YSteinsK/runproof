@@ -1,6 +1,6 @@
 # 单独答对的 Agent，连续调查会怎么做？
 
-[English](#english) · [现场交件](REFUND_DESK.md#第一次试) · [从原件复算](#接收人先核对目录) · [实测和限制](STAGE_CLOSEOUT.md#单问答对后整场还会错吗)
+[English](#english) · [现场交件](REFUND_DESK.md#第一次试) · [从原件复算](#接收人先核对目录) · [实测和限制](STAGE_CLOSEOUT.md#单问答对后整场还会错吗) · [对照多版，先看哪几步](REFUND_DIAGNOSIS.md)
 
 **先看一笔 25 元退款。** Agent 刚查过回执，结果是 0 张。把这份材料单独交给它，它说要查交易。从第一步连续查过来，同一个示例程序却建议再退一次。RunProof 在这一步拦住它。另一位只读 Agent 能接过哪些材料？它能独立查到什么？
 

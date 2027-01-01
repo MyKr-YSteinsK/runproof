@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-**2027-01-01 · [RPF-677](https://github.com/MyKr-YSteinsK/runproof/issues/566) 能在交件前比较每笔退款的下一步。** 三笔都只缺一份文件，交错时只有一笔要停止追问。收到完整交接后，能核对它答的是哪一问、紧接着做了什么。[第一次试](REFUND_CHOICES.md) · [225 处对照与限制](STAGE_CLOSEOUT.md#交错一次后还有机会吗)
+**2027-01-01 · [RPF-678](https://github.com/MyKr-YSteinsK/runproof/issues/567) 能从六份答卷里找出最值得回看的四道题。** 有一对程序整场都查清回滚。单独问它们“回执为空，交易还没查”，才看到其中一个建议再退一次。[第一次试](REFUND_DIAGNOSIS.md) · [从 15 对程序中选题](STAGE_CLOSEOUT.md#哪几步能分清六套程序)
 
 ## 当前能做什么
 
@@ -14,6 +14,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 | 手头的事 | 从哪里开始 |
 | --- | --- |
+| 收到几版答卷，想知道从哪一步看起 | [用相同材料对照第一处分歧](REFUND_DIAGNOSIS.md#用自己的答卷) · [原答、后续与共同风险](REFUND_COACH.md) |
 | 都只差一件，想知道再交错会怎样 | [三笔练习、保留未答与核对来件](REFUND_CHOICES.md) · [本机对照](../项目源文件/HANDOFF_INDEX.md#交错一次后还有机会吗) |
 | 多笔待查，只能补一件或已经收到新交接 | [先看选件依据，核对补件后哪笔能查账](REFUND_PICKUP.md) · [核对完整交接](REFUND_SHIFT.md) |
 | 同事分头补件，担心漏看一份或重复追问 | [合并 2 至 12 份报告，核对哪些判断变了](REFUND_JOIN.md) |
@@ -33,14 +34,14 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本机已复核。** 固定策略与 225 处历史答复后的第一步一致。99 次交对原件，63 次能开始查账，其中 21 次状态仍未知。三笔、六笔两场本机 openJiuwen 离线调度与 Python 复算相符。没有使用云模型。[本机证据](../项目源文件/HANDOFF_INDEX.md#交错一次后还有机会吗) · [本轮产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/566)
+**本机已复核。** 四套示例用 3 题区分 6 对程序。六份外接答卷用 4 题区分 15 对，其中 1 对只能靠单问。57 种组合与枚举相符。零次重发、零次云模型调用。[复算命令](../项目源文件/HANDOFF_INDEX.md#哪几步能分清六套程序) · [本轮产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/567)
 
 [调查台](REFUND_DESK.md#不知道文件位置时先问什么)可查看各个问法能区分几份、遇到平局如何选。答复丢失后只读核对，拒答时没有打开候选。页面文件缺失时，启动命令指向程序文件检查，保留原件和原指纹。
 
-[上一版 `7b81dc7c`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从接收后续交接到判断交件影响)的产品检查 2,549 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
+[上一版 `6951d30b`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从交件影响到程序分歧)的产品检查 2,560 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
 
 ## 当前风险与下一阶段
 
-**下一步核对[最少看哪几道题能分清两版 Agent](UPGRADE_ROADMAP.md#最少看哪几道题能分清两版-agent)。** 先找实际答复不同的第一步，保留无法区分和未到达的位置。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
+**下一步核对[新版还会在原题上犯错吗](UPGRADE_ROADMAP.md#新版还会在原题上犯错吗)。** 保留整场走到、绕开、另行单问与未观察到的区别，查其余记录有无新增风险。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
 
 **模型调用暂停。** [新一组 24 条留言](UPGRADE_ROADMAP.md#接下来优先解决什么)中已核到 3 次调用，第 4 次响应未通过核对，用量未知，剩下 20 条未发。整组不评分，不补发。[历史模型调查](INVESTIGATION.md#如何判断-agent-的价值)与当前离线固定策略分开统计。
