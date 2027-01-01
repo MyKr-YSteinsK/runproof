@@ -1,40 +1,65 @@
-"""Compare one already delivered handoff against a sealed shift. No holder or SDK is involved."""
+"""Link separately verified deliveries to a sealed shift. Never splice two conversations."""
+from dataclasses import dataclass
+
 from . import desk_pickup, desk_rescue, desk_review, desk_shift, desk_shift_cases as cases
 from .sources import need
 
 
-def reconcile(batch, incoming):
-    """Append one verified item without replacing any file, stop, control or earlier session.
+@dataclass(frozen=True)
+class Delivery:
+    item: desk_review.Checked
+    row: dict
+    history: dict
+    original: dict
 
-    Keep the shift's twelve-file limit separate from the single new delivery. Link the
-    two verified histories, then use the same request grouping and evidence rules.
-    """
-    before, inputs = batch.report, batch.inputs
-    source = inputs.source or desk_review.compare(inputs.items)
+
+def delivery(before, incoming):
+    """Match the request using the verified case and turn, independently of its amount."""
     extra = desk_review.compare([incoming])
     added, = desk_shift.build(desk_rescue.Inputs([incoming], extra))["rows"]
-    key = added["path"]
-    slot = len(inputs.items) + 1
-    need(len(inputs.items) == before["counts"]["files"] and slot <= desk_review.LIMIT + 1, "PICKUP_INPUT")
-    paths = {k: dict(row) for k, row in source["paths"].items()}
-    path = paths.setdefault(key, extra["paths"][key])
+    path = extra["paths"][added["path"]]
     need(path["turn"] is not None, "ARRIVAL_NOT_LOCATED")
     old = next((g for g in before["queue"] if g["case_sha256"] == path["case_sha256"]
                 and g["turn"] == path["turn"] and g["request"] == incoming.request), None)
     need(old is not None, "ARRIVAL_OTHER_REQUEST")
+    return Delivery(incoming, added, path, old)
 
-    differences = desk_review.link(paths)
+
+def extend(before, source, deliveries):
+    """Keep every original slot and control. Recompute the live ends across all new answers at once."""
+    count = before["counts"]["files"]
+    need(1 <= count <= desk_review.LIMIT and len(deliveries) <= desk_review.LIMIT, "PICKUP_INPUT")
+    paths = {k: dict(row) for k, row in source["paths"].items()}
     rows = [dict(r, slots=list(r["slots"])) for r in before["rows"]]
-    same = next((r for r in rows if r["record_sha256"] == added["record_sha256"]), None)
-    if same:
-        same["slots"].append(slot)
-    else:
-        rows.append(dict(added, slots=[slot]))
+    for slot, addition in enumerate(deliveries, count + 1):
+        added = addition.row
+        paths.setdefault(added["path"], dict(addition.history))
+        same = next((r for r in rows if r["record_sha256"] == added["record_sha256"]), None)
+        if same:
+            same["slots"].append(slot)
+        else:
+            rows.append(dict(added, slots=[slot]))
+    differences = desk_review.link(paths)
     for row in rows:
         history = paths[row["path"]]
         row["continued_in"] = sorted(n for r in rows if r["path"] in history["continued_in"] for n in r["slots"])
         row["issues"] = cases.issues(history, row["evidence"])
     queue, changes = cases.queue({**source, "paths": paths, "differences": differences}, rows)
+    return paths, rows, queue, changes
+
+
+def reconcile(batch, incoming):
+    """Rebuild the original one-delivery report, including the exact question it answered."""
+    before, inputs = batch.report, batch.inputs
+    source = inputs.source or desk_review.compare(inputs.items)
+    need(len(inputs.items) == before["counts"]["files"], "PICKUP_INPUT")
+    slot = len(inputs.items) + 1
+    addition = delivery(before, incoming)
+    old, added = addition.original, addition.row
+    paths, _, queue, changes = extend(before, source, [addition])
+    key = added["path"]
+    path = paths[key]
+    same = any(r["record_sha256"] == added["record_sha256"] for r in before["rows"])
     group, = [g for g in queue if slot in g["slots"]]
     support = sorted(s["step"] for s in group["support"] if slot in s["slots"])
     # Count answers only at the exact outstanding question, never by file digest,

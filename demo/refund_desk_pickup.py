@@ -1,5 +1,5 @@
 """A single, opt-in pickup. The checked batch, private holder log and portable result stay separate."""
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -83,7 +83,7 @@ def _selected(batch, choice, progress):
         batch.check()
 
 
-def _write(directory, name, value):
+def write_record(directory, name, value):
     raw = canonical(value)
     path = files.directory(directory) / name
     io.write_new(path, raw)
@@ -107,10 +107,10 @@ def _take(batch, choice, holder, log, channel, progress):
         doc = packet["record"]
         intent = {"before_sha256": digest(batch.report), "choice": choice, "archive_sha256": holder.pin,
                   "setup_reads": holder.setup_reads, "writes_authorized": False}
-        _write(log, "intent.json", intent)
+        write_record(log, "intent.json", intent)
         batch.check()
         collection, raw = holder.take(case, doc)
-        _write(log, "collection.json", collection)
+        write_record(log, "collection.json", collection)
         batch.check()
         need(collection["archive_sha256"] == holder.pin and collection["record_before"] == digest(doc)
              and collection["owner"] == doc["waiting"]["to"] and collection["step"] == len(doc["steps"])
@@ -129,14 +129,14 @@ def _take(batch, choice, holder, log, channel, progress):
                          "collection": collection, "collection_sha256": digest(collection)}
 
 
-def _payload(before, report, updated):
+def payload(before, report, updated):
     pages = {"report.json": canonical(report), "index.html": view.page(before, report)}
     if updated:
         pages["after.json"] = canonical(updated)
     return pages
 
 
-def _exact(folder, payload, check_before, progress):
+def exact(folder, payload, check_before, progress):
     progress.update(stage="pickup_files")
     expected = set(payload) | {"before"}
     for child in files.directory(folder).iterdir():
@@ -152,7 +152,7 @@ def _exact(folder, payload, check_before, progress):
     check_before()
 
 
-def _publish(folder, batch, payload, progress, checkpoints):
+def publish(folder, batch, payload, progress, checkpoints):
     batch.check()
     group.destination(folder).mkdir()
     before = files.directory(folder) / "before"
@@ -161,7 +161,7 @@ def _publish(folder, batch, payload, progress, checkpoints):
     for name, raw in payload.items():
         io.write_new(files.directory(folder) / name, raw)
     entries = [(before / group.name(i), pin) for i, (_, pin) in enumerate(batch.entries, 1)]
-    _exact(folder, payload, lambda: group.exact(before, entries, batch.payload, progress), progress)
+    exact(folder, payload, lambda: group.exact(before, entries, batch.payload, progress), progress)
     batch.check()
     # A later guard can still fail. Keep the read-only check until all sources agree.
 
@@ -179,58 +179,72 @@ def _receipt(folder, batch, report, *, checked=False):
     return result
 
 
-def _arrived(batch, entry, progress):
-    """A different investigation can supply business evidence without answering a past question."""
-    progress.update(stage="arrival", component="after.json")
-    packet = handoff.read(entry)
-    doc = packet["record"]
-    matching = next((i for i, item in enumerate(batch.inputs.items)
-                     if item.record["case_sha256"] == doc["case_sha256"]), None)
-    need(matching is not None, "ARRIVAL_OTHER_CASE")
-    original = handoff.read(batch.entries[matching])
-    need(group.inventory(original) == group.inventory(packet), "PICKUP_ORIGINALS")
-    with TemporaryDirectory(prefix=".arrival-", dir=transfer.output_folder(None).parent) as tmp:
-        case, guard = handoff.rebuild(packet, Path(tmp), Path(tmp) / "checked", progress)
-        verified = desk.verify(case, doc)
-        need(verified["route"], "ARRIVAL_NOT_LOCATED")
-        item = desk_review.Checked(entry[1], case.row(verified["route"]["turn"])["request"], verified)
-        report = desk_arrival.reconcile(batch, item)
-        guard()
-    progress.pop("component")
+@contextmanager
+def verified_returns(batch, progress):
+    """Restore each distinct original inventory once per command. Verify every returned record."""
+    opened = {}
+    with ExitStack() as scope:
+        def verify(entry, slot=None):
+            packet = handoff.read(entry)
+            doc = packet["record"]
+            if slot is None:
+                slot = next((i for i, item in enumerate(batch.inputs.items, 1)
+                             if item.record["case_sha256"] == doc["case_sha256"]), None)
+                need(slot, "ARRIVAL_OTHER_CASE")
+            original = handoff.read(batch.entries[slot - 1])
+            # Never use an asserted case ID or inventory digest as the cache key.
+            inventory = group.inventory(original)
+            need(group.inventory(packet) == inventory, "PICKUP_ORIGINALS")
+            if inventory not in opened:
+                scratch = Path(scope.enter_context(
+                    TemporaryDirectory(prefix=".return-", dir=transfer.output_folder(None).parent)))
+                case, guard = handoff.rebuild(original, scratch, scratch / "checked", progress)
+                scope.callback(guard)
+                opened[inventory] = case
+            case = opened[inventory]
+            verified = desk.verify(case, doc)
+            need(verified["route"], "ARRIVAL_NOT_LOCATED")
+            item = desk_review.Checked(entry[1], case.row(verified["route"]["turn"])["request"], verified)
+            handoff.unchanged(entry)
+            return packet, item
+
+        yield verify
     batch.check()
-    handoff.unchanged(entry)
-    return report, packet
 
 
-def _rebuild(batch, folder, saved, progress):
+def rebuild(batch, folder, saved, progress, verify, *, after_name="after.json"):
+    """Reconstruct one pinned report from its shared parent and a host-named optional return."""
+    need(saved["schema"] == SCHEMA, "PICKUP_SCHEMA")
+    need(saved["before_sha256"] == digest(batch.report), "PICKUP_PARENT")
+    updated = item = None
     if "arrival" in saved:
-        entry = folder / "after.json", saved["arrival"]["handoff_sha256"]
-        return _arrived(batch, entry, progress)
-    items = batch.inputs.items
+        progress.update(stage="arrival", component=after_name)
+        updated, item = verify((folder / after_name, saved["arrival"]["handoff_sha256"]))
+        report = desk_arrival.reconcile(batch, item)
+    else:
+        items = batch.inputs.items
+        progress["component"] = "report.json"
+        choice = pickup.choices(batch.report, items, saved["choice"]["explicit"])
+        need(canonical(choice) == canonical(saved["choice"]), "PICKUP_CHOICE")
+        if saved["after"] is not None:
+            need(choice["selected"], "UNREQUESTED_DELIVERY")
+            progress["component"] = after_name
+            updated, item = verify((folder / after_name, saved["after"]["handoff_sha256"]), choice["selected"]["slot"])
+        report = pickup.report(batch.report, items, choice, updated)
     progress["component"] = "report.json"
-    choice = pickup.choices(batch.report, items, saved["choice"]["explicit"])
-    need(canonical(choice) == canonical(saved["choice"]), "PICKUP_CHOICE")
-    updated = None
-    if saved["after"] is not None:
-        need(choice["selected"], "UNREQUESTED_DELIVERY")
-        with _selected(batch, choice, progress) as (case, packet):
-            progress["component"] = "after.json"
-            updated = handoff.read((folder / "after.json", saved["after"]["handoff_sha256"]))
-            need(group.inventory(packet) == group.inventory(updated), "PICKUP_ORIGINALS")
-            desk.verify(case, updated["record"])
-    return pickup.report(batch.report, items, choice, updated), updated
+    need(canonical(report) == canonical(saved), "PICKUP_REPORT")
+    return report, updated, item
 
 
 def receive(folder, saved, progress, holder_logs=None):
     """Recompute the admissible choice before interpreting any claimed delivery."""
     batch = shift.receive((folder / "before", saved["before_sha256"]), progress)
-    report, updated = _rebuild(batch, folder, saved, progress)
-    progress["component"] = "report.json"
-    need(canonical(report) == canonical(saved), "PICKUP_REPORT")
-    payload = _payload(batch.report, report, updated)
+    with verified_returns(batch, progress) as verify:
+        report, updated, _ = rebuild(batch, folder, saved, progress, verify)
+    pages = payload(batch.report, report, updated)
 
     def check():
-        _exact(folder, payload, batch.check, progress)
+        exact(folder, pages, batch.check, progress)
 
     check()
     result = _receipt(folder, batch, report, checked=True)
@@ -255,22 +269,36 @@ def _execute(args, folder, batch, holder, log, audit, progress, checkpoints):
     if audit:
         calls = updated["record"]["dispatches"][-1] if updated else []
         trace = {"report_sha256": digest(report), "priority": choice["priority"], "follow_up": calls}
-        _write(audit, "priority.json", trace)
+        write_record(audit, "priority.json", trace)
         receipt["sdk_this_command"] = {"audit": str(audit), "calls": 1 + len(calls), "trace_sha256": digest(trace)}
     if access:
         bound = {k: access[k] for k in ("intent_sha256", "collection_sha256")}
         link = {**bound, "report_sha256": digest(report)}
-        _write(log, "result.json", link)
+        write_record(log, "result.json", link)
         access["result_sha256"] = digest(link)
         access["check"] = private.command(receipt["check"], log, access["result_sha256"])
         receipt["holder_this_command"] = access
         _check_log(log, access)
-    _publish(folder, batch, _payload(batch.report, report, updated), progress, checkpoints)
+    publish(folder, batch, payload(batch.report, report, updated), progress, checkpoints)
     if access:
         progress["holder_check"] = access["check"]
         _check_log(log, access)
     checkpoints.pending = None
     return receipt
+
+
+def prepare_sdk(python, folder, sources, checkpoints):
+    if not python:
+        return None
+    audit = files.destination(folder.with_name(folder.name + ".react"), sources)
+    try:
+        project = setup.layout(setup.ROOT)
+    except OSError as exc:
+        raise ValueError("SDK_LAYOUT_UNAVAILABLE") from exc
+    need(python == project["python"], "USE_PINNED_PROJECT_SDK")
+    checkpoints.stage("正在检查本机 openJiuwen。", "Checking local openJiuwen.")
+    refund_case.source.check_sdk(python)
+    return audit
 
 
 def run(args, progress, checkpoints):
@@ -287,24 +315,19 @@ def run(args, progress, checkpoints):
     local.mkdir(exist_ok=True)
     folder = files.destination(args.out or local / ("desk-pickup-" + uuid4().hex), sources)
     recovery.argument(folder)
-    log = audit = None
+    log = None
     if holder or args.sample_archive:
         log = files.destination(folder.with_name(folder.name + ".holder"), sources)
-    if args.sdk_python:
-        audit = files.destination(folder.with_name(folder.name + ".react"), sources)
-        try:
-            project = setup.layout(setup.ROOT)
-        except OSError as exc:
-            raise ValueError("SDK_LAYOUT_UNAVAILABLE") from exc
-        need(args.sdk_python == project["python"], "USE_PINNED_PROJECT_SDK")
-        checkpoints.stage("正在检查本机 openJiuwen。", "Checking local openJiuwen.")
-        refund_case.source.check_sdk(args.sdk_python)
+    audit = prepare_sdk(args.sdk_python, folder, sources, checkpoints)
     if args.next:
         batch = shift.receive(args.next, progress)
         if args.received:
-            report, packet = _arrived(batch, args.received, progress)
+            progress.update(stage="arrival", component="after.json")
+            with verified_returns(batch, progress) as verify:
+                packet, item = verify(args.received)
+                report = desk_arrival.reconcile(batch, item)
             need(len(canonical(report)) <= desk_shift.LIMIT, "PICKUP_SIZE")
-            _publish(folder, batch, _payload(batch.report, report, packet), progress, checkpoints)
+            publish(folder, batch, payload(batch.report, report, packet), progress, checkpoints)
             handoff.unchanged(args.received)
             checkpoints.pending = None
             return _receipt(folder, batch, report)

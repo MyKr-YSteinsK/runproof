@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import refund_case, refund_desk_coach_sdk as sdk, refund_desk_pickup as pickup
-from demo import refund_desk_holder as private, refund_desk_holder_view as private_view
+from demo import refund_desk_holder as private, refund_desk_holder_view as private_view, refund_desk_join as joined
 from demo import refund_desk_recovery as recovery, refund_desk_rescue as rescue, refund_desk_retest as single
 from demo import refund_desk_review as group, refund_desk_shift_view as view, refund_relay_files as files, verify_refunds
 from demo.refund_desk_shift_files import command, pages, restore
@@ -21,6 +21,8 @@ def arguments(modes):
     source = cmd.add_mutually_exclusive_group(required=True)
     source.add_argument("--entry", action="append", nargs=2, metavar=("HANDOFF", "SHA256"),
                         help="a complete desk handoff and independent digest, repeat in order (up to 12)")
+    source.add_argument("--join", action="append", nargs=2, metavar=("PICKUP", "SHA256"),
+                        help="reconcile 2 to 12 pinned pickup reports from one shift, no archive access")
     for name, help_text in (("review", "a checked desk-review directory"),
                             ("rescue", "a desk-rescue directory before or after review"),
                             ("check", "rebuild a desk-shift directory, never start an SDK or participant")):
@@ -53,6 +55,8 @@ def run(args, progress, checkpoints):
     private.validate(args)
     if args.holder_files is not None:
         return private.inventory(args.holder_files, progress)
+    if args.join:
+        return joined.run(args, progress, checkpoints)
     practice = args.new or args.example_case
     if args.next or practice:
         return pickup.run(args, progress, checkpoints)
@@ -66,6 +70,8 @@ def run(args, progress, checkpoints):
         if saved["schema"] == pickup.SCHEMA:
             return pickup.receive(folder, saved, progress, args.holder_log)
         need(not args.holder_log, "HOLDER_NEEDS_PICKUP")
+        if saved["schema"] == joined.SCHEMA:
+            return joined.receive(folder, saved, progress)
         report = restore(folder, saved, progress).report
     else:
         pair = args.review or args.rescue
@@ -118,10 +124,14 @@ def main(args):
                 result["holder_check"] = progress["holder_check"]
         if "holder_number" in progress:
             result["holder_number"] = progress["holder_number"]
+        if "join_number" in progress:
+            result["join_number"] = progress["join_number"]
         if args.holder_log or args.holder_files is not None:
             result.update(next="RECONCILE_HOLDER_LOG", pickup_authorized=False)
     if args.json:
         print(canonical(result).decode())
+    elif result["status"] in ("JOIN_CHECKED", "JOIN_SAVED"):
+        joined.view.show(result, args.en)
     elif result["status"] in ("PICKUP_CHECKED", "PICKUP_SAVED"):
         pickup.view.show(result, args.en)
     elif result["status"] == "HOLDER_UNVERIFIED":
@@ -129,6 +139,7 @@ def main(args):
     else:
         view.show(result, args.en)
         if result["status"] == "SHIFT_STOPPED":
+            joined.view.stopped(result, args.en)
             private_view.stopped(result, args.en)
     if result["status"] == "SHIFT_STOPPED":
         return 3

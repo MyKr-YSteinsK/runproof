@@ -41,12 +41,16 @@ def _eligibility(group, rows, items):
                         "reference": waiting["reference"], "expected": waiting["expected"]}
 
 
-def choices(before, items, explicit=None, channel=None):
+def choices(before, items, explicit=None, channel=None, *, held=()):
     """First remove ineligible requests. Only two counts go to the priority tool."""
     options, candidates = [], []
     for group in before["queue"]:
         rows = [r for r in before["rows"] if r["slots"][0] in group["slots"]]
         reason, question = _eligibility(group, rows, items)
+        if question and (group["case_sha256"], group["turn"], question["owner"]) in held:
+            # A public selection without a returned file may already have been attempted.
+            # Keep it out of the tool input even when the same file has another slot.
+            reason, question = "CHECK_HOLDER", None
         options.append({"reason": reason, "question": question})
         if question:
             candidates.append(question)

@@ -2,6 +2,29 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 同事分头补件后先查哪一笔
+
+[练习和操作](../project/REFUND_JOIN.md) · [结果与边界](../project/STAGE_CLOSEOUT.md#同事分头补件后先查哪一笔) · [RPF-675 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/564)
+
+本机材料在 `.local/rpf-675/rev-1-20270101/`。实际收到其他材料时，请另行取得对应指纹。以下命令只核对本轮三笔练习，退出 2 代表仍有待办。核对后打开同目录的 `index.html`，逐份切换看遗漏一份会怎样。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/rpf-675/rev-1-20270101/travel01/first/.local/team-review af246ca9bf40ee89c7a9d01b888d2e64403e25a755edb73ee8e11f3ecc5658b5
+```
+
+| 要核对的事 | 本机目录内的证据 |
+| --- | --- |
+| 单独看进度、只拼两份新文件或重新整理原件会漏什么 | `repro01/baseline.json` 对照 8 份原报告和 23 次调用。六笔样本的原中断须与接班清单一起保留。 |
+| 遗漏一份报告是否改变建议 | `matrix02/matrix.json` 有 31 种非空组合、80 次省略和 6,481 次顺序及副本对照。规则计算与真实调度分开看。 |
+| 两场都有“申请 01”，能定位到哪场吗 | `counter01/same-amount.json` 用同一张清单收六笔各 25 元的申请。`first`、`second`、`tied` 三组复核分别推荐第一场、第二场和保留并列。`chinese.out` 与 `english.out` 可核对原案标识。
+| openJiuwen 实际收到什么 | `sdk01/result.json` 与各自的 `priority.json` 核对 6 次本机调度。各调一次选件工具，只传两项计数。重算不需 SDK。 |
+| 新目录能否独立复核 | `travel03/travel.json` 记录只转交 14 个文件的两处目录、解释器和原件指纹。`twelve02/twelve.json` 核对 12 份报告反序合并与移交后的逐文件指纹。 |
+| 什么情况整组停手 | `negative01/negatives.json`、`negative02/negatives.json` 和 `edge01/result.json` 分别记录 25、24、9 次停止。包括同额异案、额外私件、改写后另算指纹和损坏的最后一份副本。 |
+| 旧入口和页面能否继续用 | `finalcase02/result.json` 核对两次检查的 26 条命令，覆盖原报告、旧中断、SDK 调度后的结果及上限样本。`verify-unit03/unit.err`、`verify-web02/browser.log` 与 `verify-ui03/screens/` 分别记录规则、浏览器流程与模拟视口。 |
+| 交付与限制 | `local-acceptance.json`、`delivery.json` 和上述 Issue 的检出记录。只做合成练习。公开报告不含保管记录，不能证明此前是否取件。 |
+
+保留早期失败用于排查。`twelve01` 发现单份收件在结束检查后重复清除进度标记，`diagnose01` 定位原因。`twelve02` 和浏览器流程覆盖修复。`finalcase01` 用了加上逐份影响说明前的试算稿指纹。`finalcase02` 先核对原日志，再逐字段对照。差异仅为新增的影响说明和合并同一调查经过的两条支持记录，文件编号全部保留。旧材料和私有保管记录没有随包外传。
+
 ## 同一份报告能证明取件经过吗
 
 [保管人操作](../project/REFUND_PICKUP.md#上一班尝试过取件吗) · [结论和限制](../project/STAGE_CLOSEOUT.md#同一份报告能证明取件经过吗) · [RPF-674 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/563)
@@ -959,6 +982,7 @@ before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=9
 
 | 手中的材料 | 接手操作 |
 | --- | --- |
+| 同一份清单的若干单份补件目录，或一个 `runproof-desk-join/v1` 合并目录 | [合并与复核](../project/REFUND_JOIN.md#接收与独立复核)。每一份目录都要有独立取得的报告指纹。用 `--join` 合并，用 `--check` 复查，另查私有保管记录。 |
 | 上游清单、跨包结果或补查文件 | [按文件类型匹配原件和核对方式](#跨包对账与补查)。上游清单要用最初的来源重建。 |
 | 多份 `runproof-handoff/v1` 工单、登记清单或交接包 | [按清单收件](../project/SHIFT_HANDOFF.md#自己收发工单)。交接包可还原完整原件。只有核对表时用「只填核对表」，交回原持有人复查。 |
 | 依次交班的 2～8 批和一笔请求号 | 从[连续调查](RUNBOOK.md#三批交班练习与独立核验)按原顺序核对。若多批相互矛盾，保留每一份读回。 |
