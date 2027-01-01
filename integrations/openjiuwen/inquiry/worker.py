@@ -116,10 +116,10 @@ def main():
                     workflow = bind_workflow(driver, env, Path(sys.argv[1]))
                     emit(one_question(command["paper"], command["rule"], workflow))
                     continue
-                if command.get("op") == "refund_priority":
+                if command.get("op") in ("refund_priority", "refund_branches"):
                     from .desk_pickup_agent import investigate as prioritize
                     fields(command, "op", "counts")
-                    run = prioritize(command["counts"])
+                    run = prioritize(command["counts"], scenario=command["op"] == "refund_branches")
                     result = driver.runner.run(asyncio.wait_for(run, timeout=45))
                     need(not driver.blocked, "SDK_BOUNDARY")
                     emit(result)

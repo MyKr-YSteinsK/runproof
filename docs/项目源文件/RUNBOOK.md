@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 一批交接，想知道哪笔先查、哪份还没人看 | [按申请接班](../project/REFUND_SHIFT.md) · [本机样例](HANDOFF_INDEX.md#七份交接还有几笔要查) | 中断目录用 `desk-shift --rescue DIR PIN`，整组原件用 `desk-shift --review DIR PIN`，逐份用 `--entry FILE PIN`。收到接班结果先用 `desk-shift --check DIR PIN`。各用各自的独立指纹。 |
 | 只能补一件，或已经收到同笔退款的另一份交接 | [比较补件前后](../project/REFUND_PICKUP.md) · [本机材料](HANDOFF_INDEX.md#只能补一件时能多查清几笔) | 新练习用 `desk-shift --new`。已有接班清单用 `desk-shift --next SHIFT PIN` 预览。另加 `--sample-archive` 才用样例归档，另加 `--received FILE FILE_PIN` 只核对收到的完整交接。收件人用 `desk-shift --check DIR REPORT_PIN` 验整套结果。 |
+| 多笔只差一件，想看交错后还能否更正 | [比较交件前后](../project/REFUND_CHOICES.md) · [本机练习](HANDOFF_INDEX.md#交错一次后还有机会吗) | 新练习用 `desk-shift --new --what-if`。已有接班清单用 `desk-shift --next SHIFT PIN --what-if`。收到完整交接时再加 `--received FILE FILE_PIN`。核对同一份清单的条件判断指纹和来件后的紧邻行动。 |
 | 同一清单有同事分头补件 | [核对完整报告和下一问](../project/REFUND_JOIN.md) · [可复查样本](HANDOFF_INDEX.md#同事分头补件后先查哪一笔) | 用 `desk-shift --join DIR_A PIN_A --join DIR_B PIN_B`，每份对应一枚另存的报告指纹。只交完整补件目录。收到合并目录用 `desk-shift --check DIR REPORT_PIN`，不用 SDK。 |
 | 合并后有回件，或要复核上一次续查 | [核对原问题和商家账](../project/REFUND_FOLLOW.md) · [本机样本](HANDOFF_INDEX.md#商家已入账原问也答了吗) | `desk-shift --next DIR PIN --received FILE FILE_PIN` 每次接一份完整交接，必须用新目录。移交或复核用 `desk-shift --check DIR PIN` 和另存的新报告指纹。 |
 | 取件后断线，或上一班说试过了 | [保管人复核](../project/REFUND_PICKUP.md#上一班尝试过取件吗) · [停手对照](HANDOFF_INDEX.md#同一份报告能证明取件经过吗) | 保管人用 `desk-shift --check DIR REPORT_PIN --holder-log LOG RESULT_PIN`。两枚指纹各自独立保存。无可信结果指纹用 `desk-shift --holder-files LOG`，只查文件是否在场。都不会重新取件。 |

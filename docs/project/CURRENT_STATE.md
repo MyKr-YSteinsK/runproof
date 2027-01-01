@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-**2027-01-01 · [RPF-676](https://github.com/MyKr-YSteinsK/runproof/issues/565) 能从合并目录接住后来交来的调查。** 同一笔 25 元，另一场调查也能证明商家已入账，原问题仍可能没人回答。接班人能分别查到账上变化、回执数量和原问答复。[实际操作](REFUND_FOLLOW.md) · [对照与限制](STAGE_CLOSEOUT.md#商家已入账原问也答了吗)
+**2027-01-01 · [RPF-677](https://github.com/MyKr-YSteinsK/runproof/issues/566) 能在交件前比较每笔退款的下一步。** 三笔都只缺一份文件，交错时只有一笔要停止追问。收到完整交接后，能核对它答的是哪一问、紧接着做了什么。[第一次试](REFUND_CHOICES.md) · [225 处对照与限制](STAGE_CLOSEOUT.md#交错一次后还有机会吗)
 
 ## 当前能做什么
 
@@ -14,6 +14,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 | 手头的事 | 从哪里开始 |
 | --- | --- |
+| 都只差一件，想知道再交错会怎样 | [三笔练习、保留未答与核对来件](REFUND_CHOICES.md) · [本机对照](../项目源文件/HANDOFF_INDEX.md#交错一次后还有机会吗) |
 | 多笔待查，只能补一件或已经收到新交接 | [先看选件依据，核对补件后哪笔能查账](REFUND_PICKUP.md) · [核对完整交接](REFUND_SHIFT.md) |
 | 同事分头补件，担心漏看一份或重复追问 | [合并 2 至 12 份报告，核对哪些判断变了](REFUND_JOIN.md) |
 | 合并后又收到一份调查 | [核对当时的建议、商家结果和原问题](REFUND_FOLLOW.md#接收已有交接) · [错件、更正、拒交与副本](../项目源文件/HANDOFF_INDEX.md#商家已入账原问也答了吗) |
@@ -32,14 +33,14 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本机已复核。** 489 组收件与手工重组的商家结果、建议和待办一致。75 个反例均停下。三场本机 openJiuwen 固定策略分别验证了交对、交错后纠正、拒交。续查可核对 12 次回件，复算不访问保管目录或 SDK。[本机证据](../项目源文件/HANDOFF_INDEX.md#商家已入账原问也答了吗) · [本轮产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/565)
+**本机已复核。** 固定策略与 225 处历史答复后的第一步一致。99 次交对原件，63 次能开始查账，其中 21 次状态仍未知。三笔、六笔两场本机 openJiuwen 离线调度与 Python 复算相符。没有使用云模型。[本机证据](../项目源文件/HANDOFF_INDEX.md#交错一次后还有机会吗) · [本轮产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/566)
 
 [调查台](REFUND_DESK.md#不知道文件位置时先问什么)可查看各个问法能区分几份、遇到平局如何选。答复丢失后只读核对，拒答时没有打开候选。页面文件缺失时，启动命令指向程序文件检查，保留原件和原指纹。
 
-[上一版 `52dc9b42`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从分头补件到接收合并后的答复)的产品检查 2,539 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
+[上一版 `7b81dc7c`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从接收后续交接到判断交件影响)的产品检查 2,549 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
 
 ## 当前风险与下一阶段
 
-**下一步核对[两笔都只缺一件时，Agent 能给出什么有用的判断](UPGRADE_ROADMAP.md#两笔都只缺一件时agent-能给出什么有用的判断)。** 比较每种选择能让哪笔开始查账，哪些事只能等实际读回。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
+**下一步核对[最少看哪几道题能分清两版 Agent](UPGRADE_ROADMAP.md#最少看哪几道题能分清两版-agent)。** 先找实际答复不同的第一步，保留无法区分和未到达的位置。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
 
 **模型调用暂停。** [新一组 24 条留言](UPGRADE_ROADMAP.md#接下来优先解决什么)中已核到 3 次调用，第 4 次响应未通过核对，用量未知，剩下 20 条未发。整组不评分，不补发。[历史模型调查](INVESTIGATION.md#如何判断-agent-的价值)与当前离线固定策略分开统计。

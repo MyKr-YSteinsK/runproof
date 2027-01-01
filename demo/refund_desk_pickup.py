@@ -11,7 +11,7 @@ from demo import refund_desk_holder as private
 from demo import refund_desk_review as group, refund_relay_files as files, refund_transfer as transfer
 from demo import refund_desk_shift_files as shift
 from integrations.openjiuwen import refund_ledger as native
-from integrations.openjiuwen.inquiry import desk_arrival, desk_pickup as pickup, desk_rescue, desk_review, desk_shift
+from integrations.openjiuwen.inquiry import desk_arrival, desk_branches, desk_pickup as pickup, desk_rescue, desk_review, desk_shift
 from integrations.openjiuwen.inquiry import refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
 
@@ -24,6 +24,8 @@ def arguments(cmd, source):
                         help="practice with three or six original synthetic requests")
     source.add_argument("--next", action=io.Once, nargs=2, metavar=("SHIFT", "SHA256"),
                         help="prioritize a verified shift, or pass a joined or later report with --received")
+    cmd.add_argument("--what-if", action="store_true",
+                     help="compare the next action per answer with --new, --example-case or --next SHIFT SHA256")
     holder = cmd.add_mutually_exclusive_group()
     holder.add_argument("--sample-archive", action="store_true",
                         help="build a separate synthetic deposit, attempt at most one eligible pickup")
@@ -39,16 +41,24 @@ def preview(folder, pin):
     return recovery.WALK + "desk-shift --next " + recovery.identity((folder, pin))
 
 
-def _example(pair, scratch, progress, checkpoints):
+def confirm_incoming(entry, progress):
+    """The operator's input can change independently of the saved after.json."""
+    progress.update(stage="arrival", prefix="", component="received")
+    handoff.unchanged(entry)
+    progress.pop("component")
+
+
+def _example(pair, scratch, progress, checkpoints, *, tied=False):
     case, _, guard = handoff.open_case(pair, progress)
     resume = recovery.WALK + "desk-shift --example-case " + recovery.identity(pair)
+    if tied:
+        resume += " --what-if"
     checkpoints.remember("case", {"resume": resume}, guard)
-    turns = {row["cell"]: row["turn"] for row in case.rows}
-    suffix = "-sequence" if len(case.rows) == 6 else "-follow"
-    a, b, c = (turns[key + suffix] for key in "ABC")
-    first = desk.begin(case, a, "none")
+    a, b, c = desk_branches.turns(case)
+    first = desk.begin(case, a, "ticket" if tied else "none")
     start = desk.begin(case, b, "ticket")
-    docs = [first, start, desk.begin(case, c, "both"), desk.deliver(case, start, a), first]
+    third = desk.begin(case, c, "ticket" if tied else "both")
+    docs = [first, start, third, desk.deliver(case, start, a), first]
     entries = []
     for i, doc in enumerate(docs, 1):
         packet = handoff.compose(pair, doc, guard)
@@ -63,7 +73,7 @@ def _example(pair, scratch, progress, checkpoints):
         guard()
         group.unchanged(entries, progress)
 
-    return shift.Batch(entries, inputs, report, shift.pages(inputs, None, report), check)
+    return shift.Batch(entries, inputs, report, shift.pages(inputs, None, report), check), case
 
 
 @contextmanager
@@ -253,7 +263,19 @@ def receive(folder, saved, progress, holder_logs=None):
     def check():
         exact(folder, pages, batch.check, progress)
 
-    check()
+    try:
+        check()
+    except ValueError as exc:
+        if (str(exc) == "PICKUP_CHANGED" and progress.get("component") == "index.html"
+                and not holder_logs and not updated and report["choice"]["selected"] is None):
+            # Only a read-only preview can be recreated from this parent. Never
+            # repeat a selection, ask for access or trust the rejected page.
+            batch.check()
+            parent = folder / "before"
+            progress["component"] = "index.html"
+            progress["preview_source"] = {"check": shift.command(parent, report["before_sha256"]),
+                                          "rebuild": preview(parent, report["before_sha256"])}
+        raise
     result = _receipt(folder, batch, report, checked=True)
     if holder_logs:
         result["holder_review"] = private.review(holder_logs, batch, report, check, progress)
@@ -309,13 +331,14 @@ def prepare_sdk(python, folder, sources, checkpoints):
 
 
 def run(args, progress, checkpoints):
-    from demo import refund_desk as desk_host, refund_desk_follow as follow
+    from demo import refund_desk as desk_host, refund_desk_choices as choices, refund_desk_follow as follow
 
     need(args.next or not (args.archive or args.received or args.select is not None), "USE_NEXT_SHIFT")
     need(not args.received or (not args.sdk_python and args.select is None), "RECEIVED_READ_ONLY")
     if args.next:
         source, saved = shift.load(args.next, progress)
         if saved["schema"] in follow.PARENTS:
+            need(not args.what_if, "BRANCH_NEEDS_SHIFT")
             need(args.received, "FOLLOW_HANDOFF")
             return follow.receive(source, saved, progress, arrival=args.received, out=args.out, checkpoints=checkpoints)
         need(saved["schema"] == desk_shift.SCHEMA, "SHIFT_SCHEMA")
@@ -326,29 +349,36 @@ def run(args, progress, checkpoints):
         sources.append(holder.root)
     local = files.ROOT / ".local"
     local.mkdir(exist_ok=True)
-    folder = files.destination(args.out or local / ("desk-pickup-" + uuid4().hex), sources)
+    prefix = "desk-choices-" if args.what_if else "desk-pickup-"
+    folder = files.destination(args.out or local / (prefix + uuid4().hex), sources)
     recovery.argument(folder)
     log = None
     if holder or args.sample_archive:
         log = files.destination(folder.with_name(folder.name + ".holder"), sources)
     audit = prepare_sdk(args.sdk_python, folder, sources, checkpoints)
     if args.next:
+        if args.what_if:
+            return choices.from_shift(args, folder, source, saved, audit, progress, checkpoints)
         batch = shift.restore(source, saved, progress)
         if args.received:
-            progress.update(stage="arrival", component="after.json")
+            progress.update(stage="arrival", component="received")
             with verified_returns(batch, progress) as verify:
                 packet, item = verify(args.received)
                 report = desk_arrival.reconcile(batch, item)
             need(len(canonical(report)) <= desk_shift.LIMIT, "PICKUP_SIZE")
+            confirm_incoming(args.received, progress)
             publish(folder, batch, payload(batch.report, report, packet), progress, checkpoints)
-            handoff.unchanged(args.received)
+            confirm_incoming(args.received, progress)
             checkpoints.pending = None
             return _receipt(folder, batch, report)
         return _execute(args, folder, batch, holder, log, audit, progress, checkpoints)
     pair, attempts = (desk_host.prepare(args, progress, checkpoints, None) if args.new
                       else ((sources[0], args.example_case[1]), 0))
     with TemporaryDirectory(prefix=".pickup-", dir=folder.parent) as tmp:
-        batch = _example(pair, Path(tmp), progress, checkpoints)
-        result = _execute(args, folder, batch, None, log, audit, progress, checkpoints)
+        batch, case = _example(pair, Path(tmp), progress, checkpoints, tied=args.what_if)
+        if args.what_if:
+            result = choices.exercise(args, folder, batch, case, audit, progress, checkpoints)
+        else:
+            result = _execute(args, folder, batch, None, log, audit, progress, checkpoints)
     result.update(case=str(pair[0]), case_sha256=pair[1], new_refund_attempts=attempts)
     return result

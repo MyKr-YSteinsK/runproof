@@ -107,6 +107,11 @@ article{padding:clamp(1rem,2.1vw,1.65rem)}
 article:focus{outline:none}
 #stage h2{font-size:clamp(1.23rem,1.65vw,1.55rem);letter-spacing:-.02em;margin-top:.5rem}
 #stage strong{color:var(--accent)}
+#replyPlan{margin-top:.65rem;font-size:.9rem}
+#replyPlan dl{display:grid;grid-template-columns:max-content 1fr;gap:.45rem 1rem;margin:.75rem 0}
+#replyPlan dt{color:var(--muted)}
+#replyPlan dd{margin:0;min-width:0;color:var(--ink);font-weight:550}
+#replyPlan p{font-size:.85rem;color:var(--muted)}
 #handover,#comparison{border-top:1px solid var(--line);margin-top:1.2rem;padding-top:1.16rem}
 #clueRoute,.cue{background:var(--tint);border-radius:.75rem;margin:.3rem 0 1rem;padding:.85rem 1rem}
 #clueRoute{margin:1rem 0 0;background:var(--canvas);display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}

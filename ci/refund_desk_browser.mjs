@@ -428,6 +428,9 @@ export async function checkRefundDesk(t, context) {
     };
     return true;
   })()`);
+  const replyAction = kind => evaluate(`document.querySelector('#replyPlan [data-reply="${kind}"]')?.textContent`);
+  assert.match(await replyAction("MATCH"), /先查交易状态/);
+  assert.match(await replyAction("MISMATCH"), /等维护者/);
   await click('[data-item="1"]', await label('[data-item="1"]'));
   await until("hide stale commands", () => evaluate(`!document.getElementById('lost').hidden &&
     !document.getElementById('readback').disabled && document.querySelector('main').hidden`));
@@ -436,9 +439,11 @@ export async function checkRefundDesk(t, context) {
   assert.equal(await text("noteReceipt"), "");
   assert.ok(await evaluate("document.getElementById('claimPanel').hidden"));
   assert.equal(await text("pin"), "");
+  assert.equal(await evaluate("!!document.getElementById('replyPlan')"), false);
   assert.ok(await evaluate("document.getElementById('download').disabled"));
   await click("#readback", "只读核对进度");
   const afterWrong = await at(ready.record_sha256);
+  assert.match(await replyAction("MISMATCH"), /停止追问/);
   assert.match(await text("notice"), /记录有变化/);
   assert.deepEqual(await evaluate("window.deskActions"), ["deliver", "sync"]);
   assert.match(await text("commands"), new RegExp(afterWrong));
@@ -562,6 +567,7 @@ export async function checkRefundDesk(t, context) {
   await evaluate("document.getElementById('turn').value = '2'");
   await move("#begin");
   const final = await move('[data-item="2"]');
+  assert.equal(await evaluate("!!document.getElementById('replyPlan')"), false);
   assert.match(await text("stage"), /已回滚/);
   assert.match(await text("observed"), /退款回执0 张/);
   assert.match(await text("alternates"), /重发提议被拦/);

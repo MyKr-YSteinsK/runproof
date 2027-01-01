@@ -75,8 +75,23 @@ def show(result, en):
 
     if result["status"] == "SHIFT_STOPPED":
         print(say("已停止核对", "Shift check stopped"), result["reason"])
-        if result["component"]:
+        if result["reason"] == "UNEXPECTED_FILE":
+            print(say("目录中有清单外的文件，请核对目录", "Unexpected entry. Check directory"), result["component"])
+        elif result["component"] == "received":
+            print(say("请核对 --received 提供的交接文件和独立指纹。保留已有副本，不要重复交件。",
+                      "Check the --received file and independent digest. Keep any saved copy. Do not resend."))
+        elif result["component"]:
             print(say("请检查", "Check"), result["component"])
+        if source := result.get("preview_source"):
+            print(say("预览页不同。版本变化或文件被改都可能导致差异。不要打开旧页。",
+                      "The preview differs. The version or the file may have changed. Do not open the old page."))
+            print(say("先独立核对原清单，确认指纹可信。", "Verify the source shift and its trusted digest first."))
+            print(recovery.desk_command(source["check"], en))
+            print(say("核对相符后另建预览。不会取件。", "After verification, rebuild a separate preview. No pickup."))
+            print(recovery.desk_command(source["rebuild"], en))
+        if result["reason"] in ("BRANCH_READ_ONLY", "BRANCH_NEEDS_SHIFT"):
+            print(say("用 --new、--example-case 或 --next 原清单及指纹配合 --what-if。不要加取件或指定选项。",
+                      "Use --what-if with --new, --example-case or --next SHIFT SHA256. Omit pickup and selection flags."))
         if result.get("inspect"):
             print(recovery.desk_command(result["inspect"], en))
         if result.get("holder"):
@@ -160,3 +175,5 @@ def show(result, en):
     if result.get("preview") and report["counts"]["unresolved"]:
         print(say("只看补件建议，不打开保管目录", "Preview one-file priority without accessing the archive"))
         print(recovery.desk_command(result["preview"], en))
+        print(say("逐笔比较交对、交错、拒交或暂时不交的影响", "Compare replies, including leaving the question open"))
+        print(recovery.desk_command(result["what_if"], en))

@@ -5,7 +5,8 @@ import subprocess
 from uuid import uuid4
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
-from demo import refund_case, refund_desk_coach_sdk as sdk, refund_desk_follow as follow, refund_desk_pickup as pickup
+from demo import refund_case, refund_desk_choices as choices, refund_desk_coach_sdk as sdk
+from demo import refund_desk_follow as follow, refund_desk_pickup as pickup
 from demo import refund_desk_holder as private, refund_desk_holder_view as private_view, refund_desk_join as joined
 from demo import refund_desk_recovery as recovery, refund_desk_rescue as rescue, refund_desk_retest as single
 from demo import refund_desk_review as group, refund_desk_shift_view as view, refund_relay_files as files, verify_refunds
@@ -53,6 +54,9 @@ def collect(args, progress):
 
 def run(args, progress, checkpoints):
     private.validate(args)
+    if args.what_if:
+        need((args.next or args.new or args.example_case) and args.select is None
+             and not (args.archive or args.sample_archive or args.holder_log), "BRANCH_READ_ONLY")
     if args.holder_files is not None:
         return private.inventory(args.holder_files, progress)
     if args.join:
@@ -70,6 +74,8 @@ def run(args, progress, checkpoints):
         if saved["schema"] == pickup.SCHEMA:
             return pickup.receive(folder, saved, progress, args.holder_log)
         need(not args.holder_log, "HOLDER_NEEDS_PICKUP")
+        if saved["schema"] == choices.SCHEMA:
+            return choices.receive(folder, saved, progress)
         if saved["schema"] == joined.SCHEMA:
             return joined.receive(folder, saved, progress)
         if saved["schema"] == follow.SCHEMA:
@@ -98,7 +104,7 @@ def run(args, progress, checkpoints):
         check()
     pin = digest(report)
     return {"status": "SHIFT_CHECKED" if args.check else "SHIFT_SAVED", "folder": str(folder),
-            "preview": pickup.preview(folder, pin),
+            "preview": pickup.preview(folder, pin), "what_if": pickup.preview(folder, pin) + " --what-if",
             "page": str(folder / "index.html"), "report_sha256": pin, "report": report,
             "check": command(folder, pin), "sdk_this_command": dispatched, "provider_requests": 0,
             "new_refund_attempts": 0, "writes_authorized": False}
@@ -115,7 +121,11 @@ def main(args):
         part = progress.get("component")
         if not part and progress.get("slot") and progress["stage"] in ("transfer", "replay", "files"):
             part = group.name(progress["slot"])
-        if part:
+        if reason == "UNEXPECTED_FILE":
+            # Report only a host-defined directory. Never echo an untrusted entry
+            # or blame the last report that happened to pass verification.
+            part = progress.get("prefix") or "."
+        elif part:
             part = progress.get("prefix", "") + part
         result = {"status": "SHIFT_STOPPED", "reason": "INTERRUPTED" if isinstance(exc, KeyboardInterrupt) else reason,
                   "component": part, "writes_authorized": False, "provider_requests": 0,
@@ -132,6 +142,8 @@ def main(args):
             result["join_number"] = progress["join_number"]
         if "receipt_number" in progress:
             result["receipt_number"] = progress["receipt_number"]
+        if "preview_source" in progress:
+            result["preview_source"] = progress["preview_source"]
         if args.holder_log or args.holder_files is not None:
             result.update(next="RECONCILE_HOLDER_LOG", pickup_authorized=False)
     if args.json:
@@ -140,6 +152,8 @@ def main(args):
         joined.view.show(result, args.en)
     elif result["status"] in ("FOLLOW_CHECKED", "FOLLOW_SAVED"):
         follow.view.show(result, args.en)
+    elif result["status"] in ("CHOICES_CHECKED", "CHOICES_SAVED"):
+        choices.view.show(result, args.en)
     elif result["status"] in ("PICKUP_CHECKED", "PICKUP_SAVED"):
         pickup.view.show(result, args.en)
     elif result["status"] == "HOLDER_UNVERIFIED":

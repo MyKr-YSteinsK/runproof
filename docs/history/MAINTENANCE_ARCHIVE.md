@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从接收后续交接到判断交件影响
+
+[RPF-676 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/565#issuecomment-8273702727)对应 [`7b81dc7c`](https://github.com/MyKr-YSteinsK/runproof/tree/7b81dc7c45b1299b6255b52c3d73ea65008e2e2c)。[产品 2,549 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53091587161/job/164407504009)，五个作业检出一致。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53091587185/job/164404155273)必需 987 项，982 项通过、5 项允许跳过，两个必需缺口均为 0。
+
+这一版区分[同一笔商家入账与原问答复](../project/STAGE_CLOSEOUT.md#商家已入账原问也答了吗)。489 组收件与手工重组一致，75 个反例停下。[合并与后续来件样本](../项目源文件/HANDOFF_INDEX.md#商家已入账原问也答了吗)保留原始目录、指纹和版本。之后的[交件前后对照](../project/REFUND_CHOICES.md)从接班清单出发，单独保留当时的判断。
+
 ## 2027-01-01 从分头补件到接收合并后的答复
 
 [RPF-675 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/564#issuecomment-8272638290)对应 [`52dc9b42`](https://github.com/MyKr-YSteinsK/runproof/tree/52dc9b425d398326826a34bd792e8c3e700ce93d)。原提交的产品检查在 15 分钟时超时，保留失败记录。分组后核对五个作业的检出版本，[产品 2,539 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53084881516/job/164385151417)。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53084881404/job/164382847777)必需 987 项，982 项通过、5 项允许跳过，两个必需缺口为 0。

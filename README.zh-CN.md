@@ -16,7 +16,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 用本机浏览器打开终端给出的完整地址，保留 `#` 后的临时口令，别把地址转发给别人。Agent 正在查第 2 笔。交件后如果没收到回复，先点「只读核对进度」，确认收到了哪份文件再继续。[接手已有调查](docs/project/REFUND_DESK.md#启动中断后从哪里继续)。
 
-1. **先交第 1 笔。** 同样是 25 元，原件指纹却对不上。Agent 追问，尚未查账。
+1. **先交第 1 笔。** 同样是 25 元，原件指纹却对不上。交件前后各展开一次「交件后，Agent 下一步做什么？」。第一次交错还可以更正，再错一次就要转人工。
 2. **再交第 2 笔。** 交易已回滚，错件仍需人工追查。
 3. 点 **对照这笔的两条路径**。从图中间的分岔看第 3 步。A 和 B 拿到同一道题，A 查回执，B 查交易。再点 A 的第 4 步，确认它提议重发时还没查交易。点 **单题补测**，看两套沿途答案相同的程序如何处理这道漏测题。
 4. 点 **本机核验 → 试用 A 的旧答复**。亲手试一次，看旧答复为什么会被拒收。[交给自己的程序答题，或带走整份核对目录](docs/project/REFUND_LAB.md)。
@@ -31,7 +31,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 **程序断线后，剩下的退款谁来查？** [把七份交接一起交给下一班](docs/project/REFUND_SHIFT.md)。三笔都是 25 元。接班 Agent 补查没轮到的记录，指出哪笔还得查账、哪笔已有回滚证据却仍要追查错件和拒交。原程序没答的问题会保留。
 
-**只能再补一件，先补哪笔？** 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --new`，[在同一批退款上试两种选择](docs/project/REFUND_PICKUP.md)。补给 #04 就能查账，补给 #01 还缺一份。多笔同样合适时，Agent 会请你选。
+**三笔都只缺一件，先看什么？** 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --new --what-if`。在离线页选「交件不符」，只有申请 02 要停止追问。再选「交件相符」，逐笔查看模拟调查。三笔都能开始查账，只有两笔能查清商家结果。[拿来件与原问对照](docs/project/REFUND_CHOICES.md) · [换成缺件数不同的三笔](docs/project/REFUND_PICKUP.md)。
 
 **两位同事分头补件后，先查哪笔？** [合并两份补件报告](docs/project/REFUND_JOIN.md)，看下一问为什么从申请 02 转到 01。漏看任意一份，判断都会变。 [接收后来的答复](docs/project/REFUND_FOLLOW.md)，看为什么商家已入账，原来的问题却还在等答复。
 

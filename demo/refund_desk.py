@@ -14,7 +14,7 @@ from demo import refund_desk_archive as archive, refund_desk_note as notes, veri
 from demo import refund_desk_retest as retest
 from demo.refund_desk_handoff import open_case
 from integrations.openjiuwen import refund_ledger as native
-from integrations.openjiuwen.inquiry import refund_consult as consult, refund_desk as desk
+from integrations.openjiuwen.inquiry import desk_branches, refund_consult as consult, refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need, strict
 
 MAX_ROUNDS = 100
@@ -154,6 +154,8 @@ class Board:
         active = desk.clues.pending(self.doc)
         if self.doc["waiting"] and not self.archive and not self.doc.get("clues"):
             cue["question_options"] = desk.clues.options(self.case, self.doc)
+            if route:
+                cue["if_answered"] = desk_branches.at_desk(self.doc)
         if active and active["selection"] is None:
             applicant = desk.clues.applicant(self.case, self.doc)
             if one := active.get("one"):

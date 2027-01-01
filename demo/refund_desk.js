@@ -125,6 +125,27 @@ function offerCollection(stage, role) {
       "Collect only when asked. Each holder reads at most one file. Stop on any mismatch. No refund retries."));
 }
 
+function nextReply(stage, plan) {
+  if (!plan) return;
+  const panel = add(stage, "details");
+  panel.id = "replyPlan";
+  add(panel,"summary",t("交件后，Agent 下一步做什么？", "What would the Agent do next?"));
+  const wording = {
+    state:t("先查交易状态，结果仍未知","Check the transaction. Outcome still unknown."),
+    ask_initiator:t("等发起人交原工单","Wait for the initiator's ticket"),
+    ask_operator:t("等维护者交事件文件","Wait for the operator's event file"),
+    hold:t("停止追问，转人工","Stop asking and escalate"),
+  };
+  const list = add(panel,"dl");
+  for (const [name, label] of [["MATCH",t("交对","Match")],["MISMATCH",t("交错","Mismatch")],
+    ["DECLINED",t("拒交","Declined")],["UNAVAILABLE",t("找不到","Unavailable")]]) {
+    add(list,"dt",label);
+    add(list,"dd",wording[plan[name]]).dataset.reply = name;
+  }
+  add(panel,"p",t("只按缺件和已答次数推演。没有答复，原问继续等待。没有取件或重发许可。",
+    "Based on missing files and earlier replies. No reply leaves the question open. No pickup or retry authority."));
+}
+
 function ask(stage) {
   const { turn } = doc.route, owner = doc.waiting.to;
   const ticket = owner === "initiator";
@@ -143,6 +164,7 @@ function ask(stage) {
   text("declined", t("拒绝提供", "Decline"));
   text("unavailable", labels().unavailable);
   if (saved.archive) return offerCollection(stage, role);
+  nextReply(stage, saved.if_answered);
   for (const item of saved.rows) {
     const button = add(list, "button", request(item.turn));
     button.dataset.item = item.turn;
@@ -494,6 +516,7 @@ function render(reset = false) {
   el("lost").hidden = !unconfirmed;
   if (unconfirmed) {
     retest.reset();
+    el("replyPlan")?.remove();
     main.hidden = el("stop").hidden = true;
     clear("commands"); clear("answer"); clear("basis"); clear("noteReceipt");
     noteDownload = null;

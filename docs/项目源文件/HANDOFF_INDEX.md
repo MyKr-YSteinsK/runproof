@@ -2,6 +2,24 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 交错一次后还有机会吗
+
+[交件前后操作](../project/REFUND_CHOICES.md) · [结果与限制](../project/STAGE_CLOSEOUT.md#交错一次后还有机会吗) · [RPF-677 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/566)
+
+以下两份本机样本都在 `.local/rpf-677/rev-1-20270101/`。第一份对照三笔申请的四种模拟答复。第二份使用已有的六笔原案和实际收到的合成交接，查到账上状态无法读回。复算退出 2，确认 `CHOICES_CHECKED` 后再打开对应的 `index.html`。指纹仅适用于下列样本。其他机器可[另建三笔练习](../project/REFUND_CHOICES.md#从一场练习开始)。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/rpf-677/rev-1-20270101/smoke02/three cc57b68b0f06b4df937addd9abe7a6e7736bef060ea776fa944cf39eefa6a34a
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/rpf-677/rev-1-20270101/smoke02/unknown c0debf82677fd54f29122b97172a3d50f017d13baafe76a7ed6d1f920727358a
+```
+
+| 要核对什么 | 目录中的证据 |
+| --- | --- |
+| 交件前是否看到了商家结果 | `blind01/blind.json` 只有两项余量，`predict01/forecast.json` 是打乱顺序后的判断。按 `blind01/index.json` 对回 `outcomes01/checked.json`，可检查 225 处紧邻行动和两条错误规则 |
+| 补对能否抹掉先前错件 | `view02/results.json` 列有 90 处后续交件、每处的下一步和网页指纹。重复交来的 18 份错件都被拒绝 |
+| 同一清单的判断能否和后来交件分开 | 从 `smoke02/tested.json` 取报告指纹，比较 `view`、`posted`、`cancelled` 和 `unknown`。四份的条件判断指纹均为 `8dbae5b67d04cbca977aae8ec2d3de9540388539154ef51fe87666268adc42e4`，后面三份分别答复了申请 04、05、06 |
+| SDK 看了哪些输入 | `sdk01/calls.json` 有七次本机调度的收发。用 `native01/verified.json` 对照三笔、六笔两次练习。复算未调用 SDK。干净目录的首次运行和重算见 `verify-cold01/checked.json` |
+
 ## 商家已入账，原问也答了吗
 
 [接收与复核](../project/REFUND_FOLLOW.md) · [结果和限制](../project/STAGE_CLOSEOUT.md#商家已入账原问也答了吗) · [RPF-676 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/565)

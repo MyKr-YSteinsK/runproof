@@ -16,7 +16,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new --en
 
 Open the full localhost URL from the terminal, including the part after `#`. Keep it private. The agent is investigating request 2. If a reply goes missing, choose **Recheck without resending**. Keep the terminal open until you know which file was received. [Resume a saved investigation](docs/project/REFUND_DESK.md#english).
 
-1. **Supply file 1.** Same ¥25 amount, different registered digest. The agent asks again before reading the ledger.
+1. **Supply file 1.** Same ¥25 amount, different registered digest. Open **What would the Agent do next?** before and after delivery. One wrong file leaves a chance to correct it. A second mismatch stops the investigation.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file.
 3. Choose **Compare two paths on this refund**. Select both sides of the split at step 3. A looks for a receipt while B checks the transaction. Select A at step 4 to see what it still lacked when it proposed a retry. Choose **Follow-up** to see two programs that agreed on every step give different answers to the missed question.
 4. Choose **Verify → Try A’s old reply**. See why a reply to the earlier question is rejected. [Test your program or hand off a portable folder](docs/project/REFUND_LAB.md#english).
@@ -31,7 +31,7 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 **What about the requests the agent never reached?** [Hand over all seven files](docs/project/REFUND_SHIFT.md#english). Follow three requests for the same amount. One still needs a transaction check. Another has proof of rollback, but a file owner declined a request for evidence. See which steps a second agent can complete without retrying a refund.
 
-**One pickup left. Which request should get it?** Run `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --new --en`. [Compare two choices on the same shift](docs/project/REFUND_PICKUP.md#english). File #04 unlocks a ledger check. Choosing #01 leaves one original missing. A tie requires an explicit choice.
+**What if all three requests are one file short?** Run `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --new --what-if --en`. In the offline page choose **Wrong file**. Only request 02 has to stop. Switch to **Matching file** and reveal each path. All three can start checking. Only two can establish the merchant outcome. [Compare a reply with the original question](docs/project/REFUND_CHOICES.md#english) · [Try different gaps](docs/project/REFUND_PICKUP.md#english).
 
 **Two colleagues checked different requests.** [Compare their reports](docs/project/REFUND_JOIN.md#english) on one shift. The next question moves from request 02 to 01. Omit either report to see why. [Follow a late answer](docs/project/REFUND_FOLLOW.md#english) to see how a separate investigation can confirm a ledger entry while the first question stays open.
 
