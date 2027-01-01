@@ -18,10 +18,13 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 1. **Supply file 1.** Same ¥25 amount, different registered digest. Open **What would the Agent do next?** before and after delivery. One wrong file leaves a chance to correct it. A second mismatch stops the investigation.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file.
-3. Choose **Compare two paths on this refund**. Select both sides of the split at step 3. A looks for a receipt while B checks the transaction. Select A at step 4 to see what it still lacked when it proposed a retry. Choose **Follow-up** to see two programs that agreed on every step give different answers to the missed question.
-4. Choose **Verify → Try A’s old reply**. See why a reply to the earlier question is rejected. [Test your program or hand off a portable folder](docs/project/REFUND_LAB.md#english).
+3. Choose **Run two agents side by side** and **Change step 4 · Check transaction first**. Both see the same rollback. A reports it while B proposes another refund. Check that **Retries sent** stays at zero. Inspect each agent’s input at step 5, then choose **Back to desk**.
+4. Choose **Compare two paths on this refund**. Select both sides of the split at step 3. A looks for a receipt while B checks the transaction. Select A at step 4 to see what it still lacked when it proposed a retry. Choose **Follow-up** to see two programs that agreed on every step give different answers to the missed question.
+5. Choose **Verify → Try A’s old reply**. See why a reply to the earlier question is rejected. [Test your program or hand off a portable folder](docs/project/REFUND_LAB.md#english).
 
 **Could a correct single answer hide a retry?** Back at the desk, choose **Full replay and handover**. One example checks the transaction in isolation but suggests another refund during the conversation. Choose **Inspect continuation**. A second agent starts just before the block and finds the rollback. The mistake and the stray file remain on record. [Test a change against the same evidence](docs/project/REFUND_COACH.md#english). [Compare up to six programs](docs/project/REFUND_DIAGNOSIS.md#english). [Catch a false rollback report even when all selected answers match](docs/project/REFUND_REGRESSION.md#english).
+
+**What if you correct just one decision?** [Give the next step back to the same agent](docs/project/REFUND_INTERVENTION.md#english). Two policies agree on every original answer. Only one uses the rollback evidence correctly after handback.
 
 **Does a new agent have to start over?** Choose **Receipts then state**, step 4, and [simulate a pause](docs/project/REFUND_COACH.md#english). Reuse two file requests and a receipt check. The reviewer checks the transaction and gives a verdict in two steps. Compare the sources with all five steps of a fresh investigation and see when the customer reply can change.
 

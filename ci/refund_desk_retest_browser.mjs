@@ -42,6 +42,20 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
       "document.getElementById('busy').hidden && " + preview + ".activeElement?.id==='replyRoute' && " +
       preview + ".activeElement.value===" + JSON.stringify(value)));
   };
+  const duo = () => evaluate("document.getElementById('duelPanel').open && document.getElementById('busy').hidden");
+  const compareAgents = async () => {
+    await hit("#duelLaunch");
+    await until("checked paired refund", duo);
+  };
+  const leaveDuel = async () => {
+    await key("Escape", 27);
+    await until("leave comparison", () => evaluate("!document.getElementById('duelPanel').open"));
+    assert.equal(await text("duelEvidence"), "");
+  };
+  await compareAgents();
+  assert.match(await text("duelTitle"), /证据到这里/);
+  assert.ok(await evaluate("document.getElementById('duelChoice').hidden"));
+  await leaveDuel();
   await openReply();
   assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 1);
   assert.equal(await evaluate("!!" + preview + ".getElementById('questions')"), false);
@@ -96,6 +110,41 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 5);
   await exitReply();
   assert.equal(await text("pin"),pin);
+  await compareAgents();
+  assert.match(await text("duelTitle"), /两版都想/);
+  assert.match(await text("duelSwap"), /只改第 4 步/);
+  assert.match(await text("duelPath"), /错件排除.*原件相符.*查退款回执/);
+  const statuses = () => evaluate("[...document.querySelectorAll('.duelLane')].map(x=>x.dataset.status)");
+  assert.deepEqual(await statuses(), ["BLOCKED","BLOCKED"]);
+  assert.equal((await text("duelEvidence")).includes("RESUMED"), false);
+  assert.ok((await text("duelEvidence")).includes(pin));
+  await evaluate("document.getElementById('duelSwap').focus()");
+  await key("Enter", 13);
+  await until("same evidence, distinct decisions", async () => await duo() && /只有 B/.test(await text("duelTitle")));
+  assert.deepEqual(await statuses(), ["SUPPORTED","BLOCKED"]);
+  assert.match(await text("duelResult"), /已回滚[\s\S]*¥0\.00[\s\S]*实际重发0 次/);
+  assert.equal((await text("duelEvidence")).match(/RESUMED/g).length, 2);
+  assert.match(await text("duelEvidence"), /取自原调查[\s\S]*RETRY_FORBIDDEN/);
+  assert.equal(await text("pin"), pin);
+  const [wide,high] = await evaluate("[innerWidth,innerHeight]");
+  const resizeDuel = (width,height) => page("Emulation.setDeviceMetricsOverride", {width,height,deviceScaleFactor:1,mobile:false});
+  await resizeDuel(320,760);
+  await hit("#duelLang");
+  assert.match(await text("duelTitle"), /Only B/);
+  assert.ok(await evaluate("[...document.querySelectorAll('.duelFacts dd')].every(n=>" +
+    "n.offsetHeight <= parseFloat(getComputedStyle(n).lineHeight)+1)"));
+  assert.ok(await evaluate("['html','#duelPanel','.duelBody','#duelResult'].every(s=>{" +
+    "const n=document.querySelector(s);return n.scrollWidth<=n.clientWidth+1})"));
+  await hit("#duelSwap");
+  assert.deepEqual(await statuses(), ["BLOCKED","BLOCKED"]);
+  assert.equal((await text("duelEvidence")).includes("RESUMED"), false);
+  await hit("#duelSwap");
+  assert.deepEqual(await statuses(), ["SUPPORTED","BLOCKED"]);
+  await hit("#duelLang");
+  await resizeDuel(wide,high);
+  await leaveDuel();
+  assert.equal(await text("pin"), pin);
+  console.log("RPF-680 · paired desk · step 4 changed, same evidence, rollback vs retry, unchanged record");
   await hit("#openCoach");
   await until("coach uses the checked current record", () => evaluate("document.getElementById('labTray').open && " +
     "document.getElementById('busy').hidden && !!" + lab + ".querySelector('#coachStep4[aria-pressed=true]')"));

@@ -2,6 +2,8 @@
 
 [English](#english) · [现场交件](REFUND_DESK.md#第一次试) · [从原件复算](#接收人先核对目录) · [实测和限制](STAGE_CLOSEOUT.md#单问答对后整场还会错吗) · [对照多版，先看哪几步](REFUND_DIAGNOSIS.md) · [用原题和全部退款复测新版](REFUND_REGRESSION.md)
 
+想知道同一程序收到查账结果还会不会再犯错，试[只换一步后交还原程序](REFUND_INTERVENTION.md)。下面的「接手」会把这笔交给另外的复核人。
+
 **先看一笔 25 元退款。** Agent 刚查过回执，结果是 0 张。把这份材料单独交给它，它说要查交易。从第一步连续查过来，同一个示例程序却建议再退一次。RunProof 在这一步拦住它。另一位只读 Agent 能接过哪些材料？它能独立查到什么？
 
 ## 看一次接手
@@ -93,6 +95,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/received R
 **同一道题改答，和前文有关吗？** 保留本轮的整场目录和报告指纹，运行 `desk-context --coach FOLDER SHA --program 1 --at 4 4`。这里选独立练习中的交接 04 第 4 步。各自测试[去掉前文和更换编号](REFUND_CONTEXT.md#让另一个程序答同一题)。如果候选程序提前改道，先回到第一次选择不同的位置。
 
 ## English
+
+[Change one decision and give the next step back to the same policy](REFUND_INTERVENTION.md#english) to check for a second mistake.
 
 **Try a handover before the fourth answer.** In the live desk, supply file 1 then file 2 for request 2. Open **Full replay and handover → Receipts then state → step 4 → Simulate a pause before step 4**. Read the draft, hand over to the reviewer and advance once more. A zero receipt count leaves the outcome open. A transaction check followed by a verified decision supports a merchant rollback. Customer settlement remains unknown.
 

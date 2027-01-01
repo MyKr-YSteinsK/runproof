@@ -57,7 +57,7 @@ def example_target(source, items):
 def controls(target):
     rule = target.ref["program_rule"]
     need(rule in public.RULES, "CONTEXT_CHOOSE_PARTICIPANT")
-    return [rule, "receipts-first"] if rule in (public.MEMORY, public.LATE) else [rule]
+    return [rule, "receipts-first"] if rule in (public.MEMORY, public.LATE, public.DOUBLE) else [rule]
 
 
 def snapshot(data, source, report):

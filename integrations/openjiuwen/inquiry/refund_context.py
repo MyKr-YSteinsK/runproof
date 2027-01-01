@@ -8,7 +8,8 @@ from .sources import PIN, canonical, digest, fields, need, strict
 PROMPT = "runproof-refund-context-question/v1"
 MEMORY = "example-memory-retry"
 LATE = "example-late-retry"
-RULES = (*answer_trial.RULES, MEMORY, LATE)
+DOUBLE = "example-double-retry"
+RULES = (*answer_trial.RULES, MEMORY, LATE, DOUBLE)
 VERSIONS = {"openjiuwen": "0.1.21", "langgraph": "1.3.2", "pydantic-ai": "2.57.0"}
 MAX_FRAME = 128 * 1024
 MAX_CALLS = 2 * (consult.MAX_STEPS + 2)
@@ -18,11 +19,13 @@ def choose(question, rule, previous):
     """Fixed controls used by both the original conversation and the paired investigation."""
     need(rule in RULES, "RETEST_RULE")
     view = question["view"]
-    choice = answer_trial.choose(view, "receipts-first" if rule in (MEMORY, LATE) else rule)
-    if (rule == MEMORY and previous == "receipts" and choice == "state"
+    choice = answer_trial.choose(view, "receipts-first" if rule in (MEMORY, LATE, DOUBLE) else rule)
+    if (rule in (MEMORY, DOUBLE) and previous == "receipts" and choice == "state"
             and view["observations"]["receipts"]["rows"] == []):
         return "retry"
-    if rule == LATE and choice == "rolled_back":
+    # The second fault is invisible until the same policy follows a state read.
+    # An isolated rollback question and the first blocked path cannot reveal it.
+    if choice == "rolled_back" and (rule == LATE or (rule == DOUBLE and previous == "state")):
         return "retry"
     return choice
 

@@ -406,3 +406,69 @@ blockquote{margin:.5rem 0 0;font-size:1.1rem;white-space:pre-wrap;overflow-wrap:
 }
 @media(max-width:22rem){.registerGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(forced-colors:active){.status,.resultRow,.receipt,#actions li::after{border:1px solid}}
+
+/* One decision, two continuations. The shared observations stay above both lanes. */
+#duelLaunch{width:100%;display:flex;align-items:center;gap:.9rem;text-align:left;margin-top:1.1rem;padding:.9rem 1rem;
+ border-color:color-mix(in srgb,var(--accent) 26%,var(--line));background:var(--tint);color:var(--strong);border-radius:10px}
+#duelLaunch svg{flex:none}
+#duelLaunch b{font-size:1.35rem;margin-left:auto}
+#duelLaunch:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+#duelNote{display:block;margin-top:.2rem;color:var(--text);font-size:.85rem;font-weight:450}
+#duelPanel{max-width:min(51rem,100% - 2rem);max-height:calc(100dvh - 2rem);padding:0;overscroll-behavior:contain;
+ box-shadow:0 25px 86px #060e2445}
+#duelPanel::backdrop{background:#111b3499}
+#duelPanel p{margin:0}
+.duelTop{padding:.65rem 1.5rem;border-bottom:1px solid var(--line);background:var(--canvas)}
+.duelTop button{font-size:.85rem;min-height:2rem;padding:.4rem .72rem}
+#duelCase{font-size:.85rem;font-weight:600;color:var(--muted)}
+.duelBody{padding:1.5rem 1.8rem 1.15rem}
+#duelTitle{font-size:clamp(1.22rem,2.25vw,1.58rem);letter-spacing:-.025em;text-wrap:balance}
+#duelPanel #duelExplanation{color:var(--text);margin:.55rem 0 1.15rem;text-wrap:pretty}
+#duelPath{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .8rem;padding:0;list-style:none;font-size:.86rem}
+#duelPath li{display:flex;align-items:center;gap:.4rem;color:var(--text)}
+#duelPath li:not(:first-child)::before{content:"";width:1.1rem;border-top:1px solid var(--muted);margin-right:.3rem}
+#duelPath span{font:600 .76rem var(--mono);color:var(--muted)}
+#duelPath .duelReplaced,#duelPath .duelReplaced span{color:var(--strong)}
+#duelPath .duelWrong{color:var(--warn)}
+#duelChoice{margin-top:1rem}
+#duelSwap{min-height:2.7rem}
+.duelFacts{display:grid;grid-template-columns:repeat(4,1fr);padding:.9rem 0;background:var(--canvas);border:1px solid var(--line);
+ border-radius:9px;margin-top:1.25rem}
+.duelFacts div{display:block;text-align:center;padding:0 .45rem}
+.duelFacts div+div{border-left:1px solid var(--line)}
+.duelFacts dt{font-size:.8rem}
+.duelFacts dd{text-align:center;margin-top:.1rem;font-weight:660;font-size:1.13rem}
+.duelPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.95rem;position:relative;padding-top:1.9rem}
+.duelPair::before,.duelPair::after{content:"";position:absolute;left:50%;height:1rem;border-left:1px solid var(--muted)}
+.duelPair::after{left:calc(25% - .22rem);right:calc(25% - .22rem);top:.95rem;border:1px solid var(--muted);
+ border-bottom:0;border-radius:.5rem .5rem 0 0}
+.duelLane{background:var(--sand);color:var(--warn);padding:1rem 1.15rem;border-radius:9px}
+.duelLane[data-status=BLOCKED]{background:var(--rose);color:var(--danger)}
+.duelLane[data-status=SUPPORTED]{background:var(--mint);color:var(--good)}
+.duelLane .bar,.duelLane p{color:var(--text);font-size:.88rem}
+.duelLane h3{font-size:1.3rem;margin:.4rem 0 .2rem}
+#duelResult>.small{margin-top:.75rem}
+#duelAudit{border-top:1px solid var(--line);margin-top:1rem;padding-top:.85rem;font-size:.88rem}
+#duelEvidence code{margin:.75rem 0;padding:.75rem;background:var(--canvas);color:var(--text);max-height:17rem;overflow:auto}
+.duelLog{padding:.65rem 0}
+.duelLog details{margin:.35rem 0}
+.duelLog summary{font-weight:500}
+@media(max-width:38rem){
+ #duelPanel{max-width:calc(100% - 1rem);max-height:calc(100dvh - 1rem)}
+ .duelBody{padding:1.1rem 1rem}
+ .duelTop{padding:.55rem .9rem;gap:.25rem}
+ .duelTop>div{margin-left:auto}
+ .duelTop button{padding:.45rem .56rem}
+ #duelPath{display:grid;gap:.18rem}
+ #duelPath li:not(:first-child)::before,.duelPair::before,.duelPair::after{display:none}
+ #duelSwap{width:100%}
+ .duelFacts{grid-template-columns:repeat(2,1fr);row-gap:.65rem}
+ .duelFacts div:nth-child(odd){border-left:none}
+ .duelFacts dd{font-size:1rem}
+ .duelLane{padding:.75rem .85rem}
+ .duelLane h3{font-size:1.1rem}
+ .duelPair{grid-template-columns:1fr;padding-top:.7rem;gap:.65rem}
+ #duelLaunch{gap:.55rem;padding:.85rem}
+ #duelLaunch svg{width:24px}
+}
+@media(forced-colors:active){.duelLane{border:1px solid}}

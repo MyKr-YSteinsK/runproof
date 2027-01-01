@@ -265,12 +265,16 @@ class Board:
         if op == "retest":
             self.check()
             try:
-                if {"lab", "reply", "coach", "context"}.intersection(data):
+                if {"lab", "reply", "coach", "context", "duel"}.intersection(data):
+                    from demo import refund_desk_intervention
                     from demo import refund_desk_coach, refund_desk_context, refund_desk_lab, refund_desk_reply
                     views = {"lab": refund_desk_lab, "reply": refund_desk_reply, "coach": refund_desk_coach,
-                             "context": refund_desk_context}
+                             "context": refund_desk_context, "duel": refund_desk_intervention}
                     mode = next(k for k in views if k in data)
                     options = {}
+                    if mode == "duel" and "swap" in data:
+                        accept(type(data["swap"]) is int)
+                        options = {"swap": data["swap"]}
                     if mode == "reply" and "program" in data:
                         accept(type(data["program"]) is int and 1 <= data["program"] <= len(refund_desk_coach.coach.EXAMPLES)
                                and type(data.get("reviewer")) is bool)

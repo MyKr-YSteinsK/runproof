@@ -17,6 +17,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --new
 3. 回到带 `--retest` 的命令，保留原来的目录和指纹，将末尾改为 `--program 1 --rule example-late-retry` 再试。新版同样去查交易，第 3 步却仍想再退一次。查看原答时留意，另一个人接手查清，不代表新版答对。
 4. 把参数改成 `--program 2 --rule by-evidence`。这次新版先查交易，原版先查回执，到第 3 步才看到相同的交易和回执。两版第 1 步的选择已不同，不能把这次第 3 步当成在同一段对话中重答。
 
+**只换一步，再交还原程序。** 同一条复测命令改用 `--rule example-double-retry --trace-context`。对比单问、替换后看到的证据和原程序下一步的选择。[逐步看 #05 和 #04](REFUND_INTERVENTION.md)
+
 ## 收到对照目录
 
 先按[多版对照手册](REFUND_DIAGNOSIS.md#用自己的答卷)核对完整目录与独立指纹。可单独带走这份对照，无需原实验台。下文的 `PANEL` 为 `--diagnose` 保存的目录，`PANEL_SHA` 是另存的对照报告 SHA-256。程序编号从 1 开始，按原对照顺序。输出指定 `.local` 下的新目录，省略 `--out` 可自动命名。
@@ -55,6 +57,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/revised RE
 `--check` 用内附交接、原答卷、选题和新版实答重算，不再联系外部程序。退出 0 表示没有待复核标记，2 表示核对完成且还有待办，3 表示停止，先看失败位置。加 `--json` 读取 `REGRESSION_SAVED` 或 `REGRESSION_CHECKED`。报告里 `inspect` 与 `outside` 是从 1 开始的**记录序号**，对应 `rows`，原交接编号看每条的 `slots`。新风险与原版没答过、新版被拦的题一并提示，逐题原因分列。没有出现新风险不等于没有旧错。指纹只能对照文件，不能证明程序身份、顾客收款或授权再次退款。
 
 ## English
+
+[Change one decision and give the next step back to the same policy](REFUND_INTERVENTION.md#english) to check for a second mistake.
 
 Start with the first command above, adding `--en`. Run the printed `--diagnose` command, then the printed `--retest` command. On #05 the revised program checks the transaction instead of recommending another refund. Try `--program 1 --rule example-late-retry` to catch a retry one step later. Try `--program 2 --rule by-evidence` to see the same visible facts after a different sequence of checks.
 

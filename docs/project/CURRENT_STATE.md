@@ -1,10 +1,10 @@
 # RunProof 当前状态
 
-**2027-01-01 · [RPF-679](https://github.com/MyKr-YSteinsK/runproof/issues/568) 能发现改版后才出现的错误。** 三道原题全答得一样，新程序却把另一笔已入账的 25 元说成回滚。报告保留两版逐步看到的材料和答复，能指出在哪一步该拦住它。[第一次试](REFUND_REGRESSION.md) · [原题都同答还有哪里会出错](STAGE_CLOSEOUT.md#原题都同答还有哪里会出错)
+**2027-01-01 · [RPF-680](https://github.com/MyKr-YSteinsK/runproof/issues/569) 能查出只修第一处还会漏掉的错误。** 空回执时两版程序都想重发，改成先查交易再交还给它们。一版能报告回滚，另一版又想再退一次。两次提议都被拦下。[第一次试](REFUND_INTERVENTION.md) · [核对工作流的实际作答](STAGE_CLOSEOUT.md#改对一步后谁来查)
 
 ## 当前能做什么
 
-**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔。点「整场复测与接手」→「回执后查交易」→ 第 4 步，模拟答复前断线。再换「记忆干扰」，看同一处的错误提议。[逐步操作](REFUND_DESK.md#第一次试) · [去掉前文再问](REFUND_CONTEXT.md) · [换版复测](REFUND_RETEST.md#在网页试一次)
+**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔。点「两版 Agent 同场推演」→「只改第 4 步，先查交易」。看第 5 步拿到相同交易结果后，哪一版仍想重发。打开每步证据能追到原件。[逐步操作](REFUND_DESK.md#第一次试) · [去掉前文再问](REFUND_CONTEXT.md) · [换版复测](REFUND_RETEST.md#在网页试一次)
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk --new
@@ -14,7 +14,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 | 手头的事 | 从哪里开始 |
 | --- | --- |
-| 改过程序，想确认原错有没有解决 | [按原题和全部记录复测](REFUND_REGRESSION.md#收到对照目录) · [收到改版报告](REFUND_REGRESSION.md#接收复测结果) |
+| 改版后想知道哪一步还要修 | [按原题和全部记录复测](REFUND_REGRESSION.md#收到对照目录) · [只替换第一处改答](REFUND_INTERVENTION.md#先看第-5-份交接) · [收到实答](REFUND_INTERVENTION.md#核对整份目录) |
 | 收到几版答卷，想知道从哪一步看起 | [用相同材料对照第一处分歧](REFUND_DIAGNOSIS.md#用自己的答卷) · [原答、后续与共同风险](REFUND_COACH.md) |
 | 都只差一件，想知道再交错会怎样 | [三笔练习、保留未答与核对来件](REFUND_CHOICES.md) · [本机对照](../项目源文件/HANDOFF_INDEX.md#交错一次后还有机会吗) |
 | 多笔待查，只能补一件或已经收到新交接 | [先看选件依据，核对补件后哪笔能查账](REFUND_PICKUP.md) · [核对完整交接](REFUND_SHIFT.md) |
@@ -35,14 +35,14 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本机已复核。** 四次外接程序实答分别找出误报回滚、推迟重发提议、整场查清但单问建议重发和转人工未查清。另用六份已有答卷交叉复算 450 组。原题中有 256 次无法直接比较，保留未知。零次重发、零次云模型调用。[复算命令](../项目源文件/HANDOFF_INDEX.md#原题都同答还有哪里会出错) · [本轮产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/568)
+**本机已复核。** openJiuwen 0.1.21 分别执行五套固定策略，共 226 次公开作答。前两套各有 49 次，前 47 次选择相同，交还后的两次选择不同。另用 144 条记录复算十种策略。零次重发、零次云模型调用。[两份完整结果](../项目源文件/HANDOFF_INDEX.md#改对一步后谁来查) · [本轮产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/569)
 
 [调查台](REFUND_DESK.md#不知道文件位置时先问什么)可查看各个问法能区分几份、遇到平局如何选。答复丢失后只读核对，拒答时没有打开候选。页面文件缺失时，启动命令指向程序文件检查，保留原件和原指纹。
 
-[上一版 `9be32c45`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从程序分歧到复测新版)的产品检查 2,570 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
+[上一版 `2ceed6c0`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从改版复测到交还原程序)的产品检查 2,582 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
 
 ## 当前风险与下一阶段
 
-**下一步核对[谁在给出改版答复](UPGRADE_ROADMAP.md#谁在给出改版答复)。** 区分程序自己逐题调查、停手后的接班和读入已有答卷。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
+**下一步优先检查第一次操作时能否看懂哪笔钱有变化、哪里仍需转人工。** 当前同场推演用两版固定策略，普通复测[支持独立接入](UPGRADE_ROADMAP.md#谁在给出改版答复)。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
 
 **模型调用暂停。** [新一组 24 条留言](UPGRADE_ROADMAP.md#接下来优先解决什么)中已核到 3 次调用，第 4 次响应未通过核对，用量未知，剩下 20 条未发。整组不评分，不补发。[历史模型调查](INVESTIGATION.md#如何判断-agent-的价值)与当前离线固定策略分开统计。

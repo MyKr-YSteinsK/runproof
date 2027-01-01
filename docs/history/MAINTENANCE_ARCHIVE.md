@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从改版复测到交还原程序
+
+[RPF-679 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/568#issuecomment-8276896839)对应 [`2ceed6c0`](https://github.com/MyKr-YSteinsK/runproof/tree/2ceed6c0df90d2937f870226ba587466eebe398c)。[产品 2,582 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53111289921/job/164468630792)，五个作业检出一致。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53111289994/job/164465601998)必需 987 项，982 通过、5 项允许跳过，两项必需缺口均为 0。
+
+[三题同答仍误报另一笔入账](../project/STAGE_CLOSEOUT.md#原题都同答还有哪里会出错)。[复核外接答卷和原始结果](../项目源文件/HANDOFF_INDEX.md#原题都同答还有哪里会出错)。`.local/rpf-679/rev-1-20270101/delivery.json` 收录 1,932 项，SHA-256 为 `6b05975c90c542277cbfbc7749e78f9f744733400bffb83cf415dfa840edd43d`。
+
 ## 2027-01-01 从程序分歧到复测新版
 
 [RPF-678 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/567#issuecomment-8275669756)对应 [`9be32c45`](https://github.com/MyKr-YSteinsK/runproof/tree/9be32c45b93644728a94d0dd8d24c04d6d65471c)。[产品 2,570 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53104268227/job/164446578529)，五个作业检出一致。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53104268175/job/164443815090)必需 987 项，982 通过、5 项允许跳过，两项必需缺口均为 0。

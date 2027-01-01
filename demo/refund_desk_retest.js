@@ -4,6 +4,7 @@ import { mountReply, replyPins, replyExamples } from "./reply.js";
 import { mountCoach, coachPins } from "./coach.js";
 import { mountDrill, drillFile, drillPins } from "./drill.js";
 import { contextPins, mountContext } from "./context.js";
+import { createDuel } from "./duel.js";
 
 export function createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
   downloadFile, copyable, deskCommand, handoffPanel}) {
@@ -18,6 +19,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     return item;
   };
   const test = selection => send({op:"retest", ...selection});
+  const duel = createDuel({t, el, add, clear, test, labels, money, labDigest, verifyBytes});
   const lab = el("labTray"), shadow = el("labMount").attachShadow({mode:"open"});
   for (const name of ["lab", "reply", "coach", "context", "drill"]) {
     const link = add(shadow, "link");
@@ -51,6 +53,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   el("rtLang").onclick = () => el("lang").click();
   dialog.oncancel = e => { if (checking) e.preventDefault(); };
   function reset() {
+    duel.reset();
     if (lab.open) lab.close();
     if (dialog.open) dialog.close();
     current = receipt = baseline = null;
@@ -63,6 +66,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
         (contextReceipt && contextReceipt.record !== saved.pin) ||
         (drillReceipt && drillReceipt.record !== saved.pin)) reset();
     desk = saved;
+    duel.update(doc, saved, stopped);
     el("tryAgent").hidden = stopped || !doc.result;
     el("openLab").hidden = stopped || !doc.route || !doc.result;
     set("openLab", t("对照这笔的两条路径", "Compare two paths on this refund"));
@@ -156,6 +160,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   }
 
   async function receive(data, command) {
+    if (command.duel) return duel.receive(data, command);
     if (command.context) {
       const bytes = await verifyBytes(data.context, data.sha256);
       if (bytes.length > 2 * 1024 * 1024) throw Error("retest");
@@ -574,6 +579,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   }
 
   function busy(active) {
+    duel.busy(active);
     checking = active;
     dialog.setAttribute("aria-busy", String(active));
     for (const input of dialog.querySelectorAll("input")) input.disabled = active;

@@ -29,6 +29,15 @@ def participant(rule):
     return answer
 
 
+def start(rule, kind, sessions):
+    """Only a local observer uses the kind. A policy receives public questions only."""
+    return sessions(rule, kind) if sessions is not None else participant(rule)
+
+
+def program_scope(lab_sha256, nonce, rule):
+    return digest([SCHEMA, lab_sha256, nonce, rule])
+
+
 def separate(prompt, key):
     """Keep even the turn and predecessor. An answer to the actual question must not fit."""
     session = digest([SCHEMA, key, digest(prompt)])[:32]
@@ -149,14 +158,14 @@ def next_check(view, action, status, reason):
     return {"kind": "MANUAL_REVIEW", "items": []}
 
 
-def replay(doc, row, target, scope, rule, respond, saved, progress):
+def replay(doc, row, target, scope, rule, respond, saved, progress, *, sessions=None):
     if not doc["route"]:
         return {**row, "test": None, "singles": [], "missed": None, "reached": None,
                 "target": None, "changed": [], "finding": "UNLOCATED", "continuation": None,
                 "follow_up": follow_up(None, None)}
     built_in = rule != EXTERNAL
     if built_in:
-        test = live(doc, scope, participant(rule), progress)
+        test = live(doc, scope, start(rule, "LIVE", sessions), progress)
     elif saved is None:
         test = live(doc, scope, respond, progress)
     else:
@@ -167,7 +176,7 @@ def replay(doc, row, target, scope, rule, respond, saved, progress):
 
     def isolated(prompt, index):
         if built_in:
-            answer = participant(rule)
+            answer = start(rule, "SINGLE" if index is not None else "MISSED", sessions)
         elif saved is None:
             answer = respond
         else:
@@ -216,12 +225,13 @@ def totals(rows):
                                         for r in tested if r["continuation"])}
 
 
-def build(source, items, lab, paper, response, nonce, rules, progress, *, respond=None, saved=None):
+def build(source, items, lab, paper, response, nonce, rules, progress, *, respond=None, saved=None, sessions=None):
     """Caller verifies the review and the original lab first. Rechecking never asks a participant."""
     need(type(nonce) is str and probe.ROUND.fullmatch(nonce), "COACH_ROUND")
     need(type(rules) is list and (rules == list(EXAMPLES) or
          (len(rules) == 1 and rules[0] in (*RULES, EXTERNAL))), "COACH_RULES")
     need((respond is not None) == (rules == [EXTERNAL] and saved is None), "COACH_MODE")
+    need(sessions is None or (saved is None and len(rules) == 1 and rules[0] in RULES), "COACH_MODE")
     origin = {"sha256": digest(lab), "inputs": lab["inputs"], "round": lab["round"],
               "examples": lab["examples"], "answers": response}
     need(lab["questions_sha256"] == (digest(paper) if paper else None), "COACH_TARGET")
@@ -231,13 +241,14 @@ def build(source, items, lab, paper, response, nonce, rules, progress, *, respon
     programs = []
     review = lab["review"]
     for number, rule in enumerate(rules):
-        scope = digest([SCHEMA, digest(lab), nonce, rule])
+        scope = program_scope(origin["sha256"], nonce, rule)
         rows = []
         for i, (doc, entry) in enumerate(lineup):
             progress.pop("turn", None)
             progress.update(slot=entry["slots"][0], stage="coach")
             prior = saved["programs"][number]["rows"][i] if saved is not None else None
-            row = replay(doc, entry, targets.get(entry["record_sha256"]), scope, rule, respond, prior, progress)
+            row = replay(doc, entry, targets.get(entry["record_sha256"]), scope, rule, respond, prior, progress,
+                         sessions=sessions)
             if saved is not None:
                 need(canonical(row) == canonical(prior), "COACH_ROW_CHANGED")
             rows.append(row)

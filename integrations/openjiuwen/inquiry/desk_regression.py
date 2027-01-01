@@ -76,9 +76,9 @@ def _reference(panel, rows, q):
     return pair["before"], row, prompt
 
 
-def _supplement(doc, prompt, candidate, rule, respond, saved, index, progress):
+def _supplement(doc, prompt, candidate, rule, respond, saved, index, progress, sessions):
     if rule != coach.EXTERNAL:
-        answer = coach.participant(rule)
+        answer = coach.start(rule, "SUPPLEMENT", sessions)
     elif saved is not None:
         def answer(_):
             return saved["supplements"][index]["reply"]
@@ -88,7 +88,7 @@ def _supplement(doc, prompt, candidate, rule, respond, saved, index, progress):
     return coach.alone(doc, prompt, [SCHEMA, candidate["round"], index], answer, progress)
 
 
-def _positions(panel, originals, number, candidate, docs, fresh, respond, saved, progress):
+def _positions(panel, originals, number, candidate, docs, fresh, respond, saved, progress, sessions):
     """Bind each selected question to one witness, even if the chosen baseline did not visit it."""
     rows = [{r["record_sha256"]: r for r in p["rows"]} for p in originals]
     new = candidate["programs"][0]
@@ -104,7 +104,8 @@ def _positions(panel, originals, number, candidate, docs, fresh, respond, saved,
         progress.update(slot=q["slots"][0], turn=q["turn"])
         if fresh and key not in singles[pin]:
             need(len(prompts) < diagnosis.MAX_PAIRS, "REGRESSION_LIMIT")
-            extra = _supplement(docs[pin], prompt, candidate, new["rule"], respond, saved, len(prompts), progress)
+            extra = _supplement(docs[pin], prompt, candidate, new["rule"], respond, saved, len(prompts),
+                                progress, sessions)
             prompts.append(extra)
             singles[pin][key] = {**_single(extra, "SUPPLEMENT"), "index": len(prompts)}
 
@@ -195,7 +196,8 @@ def _row(left, right, singles, selected):
             "isolated_blocks": blocks, "follow_up": right["follow_up"]}
 
 
-def build(panel, sources, number, candidate, nonce, source, items, progress, *, respond=None, saved=None):
+def build(panel, sources, number, candidate, nonce, source, items, progress, *, respond=None, saved=None,
+          sessions=None):
     """Requires independently reconstructed originals, selected set and candidate, including all missed answers."""
     expected = round_id(panel, number, nonce)
     check_candidate(sources, candidate, expected)
@@ -203,10 +205,12 @@ def build(panel, sources, number, candidate, nonce, source, items, progress, *, 
     current = candidate["programs"][0]
     need((respond is not None) == (fresh and saved is None and current["rule"] == coach.EXTERNAL),
          "COACH_MODE")
+    need(sessions is None or (fresh and saved is None and current["rule"] in coach.RULES), "COACH_MODE")
     docs = {entry["record_sha256"]: doc for doc, entry in desk_bench.roster(source, items)}
     originals = programs(sources)
     old = originals[number - 1]
-    positions, prompts, singles = _positions(panel, originals, number, candidate, docs, fresh, respond, saved, progress)
+    positions, prompts, singles = _positions(panel, originals, number, candidate, docs, fresh, respond, saved,
+                                              progress, sessions)
     selected = defaultdict(list)
     for i, item in enumerate(positions, 1):
         selected[item["record_sha256"]].append(i)

@@ -50,6 +50,20 @@ def page(data, sources, panel, candidate, report):
                "routes": ROUTE, "origins": ORIGIN, "statuses": STATUS}
     css = "\n".join(asset(k + ".css") for k in ("lab", "shift", "coach", "regression"))
     script = asset("coach.js") + f'\nconst regressionPin = "{digest(payload)}";\n' + asset("regression.js")
+    if "intervention" in report:
+        script += """
+const returnLink = document.createElement("a");
+function linkToExperiment() {
+  const en = location.hash === "#en";
+  returnLink.textContent = en ? "← Back to the one-step test" : "← 返回只换一步";
+  returnLink.href = "index.html" + (en ? "#en" : "");
+}
+linkToExperiment();
+window.addEventListener("hashchange",linkToExperiment);
+returnLink.className = "sh-page rg-return";
+regressionRoot.before(returnLink);
+"""
+        css += "\n.rg-return { display:block; color:var(--strong); padding-block:16px 0 }"
     return lab.document("改版复测", "regression", css, script, payload)
 
 
@@ -82,6 +96,10 @@ def show(result, en):
     print(say("基准程序 %d · %d 份交接，%d 条不同记录 · 入选 %d 题，补问 %d 题",
               "Baseline %d · Handoffs %d · Distinct records %d · Fixed questions %d · Supplements %d")
           % (r["program"], r["files"], counts["records"], len(r["positions"]), len(r["supplements"])))
+    if "intervention" in r:
+        from demo import refund_desk_intervention_view as trace
+
+        trace.show(result, en)
     if r["mode"] == "IMPORT":
         print(say("导入已有答卷，未再提问。缺答不推断。", "Imported run. No new questions. Missing answers stay unknown."))
     print(say("整场有据可报 %d → %d，新增 %d 条，失去 %d 条。优先核对 %d 条，其中 %d 条不在选题内。",

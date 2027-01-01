@@ -18,7 +18,9 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 1. 页面问你要**第 2 笔**的事件文件。先交第 1 笔。金额一样，但和第 2 笔登记的指纹不同。看退款单上的「决定时的账目」，交易和退款回执仍是「未查」。展开「调查经过」能看到这次核对的依据。
 2. 再交第 2 笔。现在两份原件都相符，交易已回滚，金额没变。**错件仍需人工追查**。对照程序只查了空回执就建议再退一次，核验方拦下了它。实际重发为零。
-   点「[整场复测与接手](REFUND_COACH.md)」。第 4 步，同一份材料，程序单问时选择查交易，连续调查却提议重发。点「看接手过程」查证。核验方仍保留原拦截。返回后能继续查看原调查。
+   点 **两版 Agent 同场推演**。先看两版在第 4 步都被拦下，点 **只改第 4 步，先查交易**。第 5 步，两版都拿到相同的交易结果。A 能报告回滚，B 又提议重发。实际重发仍是 0 次。点「看原来的选择」可以来回对照。展开「核对每步输入、答复和证据来源」能追到原调查的读回。两版本机固定策略只用已交材料，切换不影响原调查。缺少答复时只能走到缺口。[独立复算与工作流实答](REFUND_INTERVENTION.md)另有入口。
+
+   点「返回调查」，再点「[整场复测与接手](REFUND_COACH.md)」。第 4 步，同一份材料，程序单问时选择查交易，连续调查却提议重发。点「看接手过程」查证。核验方仍保留原拦截。返回后能继续查看原调查。
 
    想试一次正常程序中途断线，回到原路径，选「回执后查交易」的第 4 步。点「[模拟第 4 步答复前断线](REFUND_COACH.md#从第四问接手)」。先看没有匹配回执时的草稿，再让接手者查交易、提交判断。第 5 步才有依据告诉顾客交易已回滚。
    想查它在哪种输入下改答，点「[去掉前文还会这样选吗？](REFUND_CONTEXT.md)」。选第 4 步，先只去掉前文，再只改会话编号。可保存本题，返回后立即下载同一进度的完整交接。
@@ -331,7 +333,7 @@ Choose **Check a customer reply** and switch **Review path** to cite the step th
 
 Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) and choose the investigation still waiting for a file before reopening.
 
-Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
+Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Choose **Run two agents side by side**, then **Change step 4 · Check transaction first**. A reports the rollback. B proposes a second retry, which is blocked. Check the inputs at step 5 and choose **Back to desk**. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
 
 **Which request did the customer mean?** Add `--intake` to a fresh start, or choose **Start from a note**. Use synthetic text only. The handoff keeps the note and replies. Try **Alias only**, **Conflicting entries**, then request 2. No request is selected until a matching register entry arrives. Supply both files for request 2. The registered refund rolled back. Someone still has to resolve the earlier discrepancy. Four inconclusive replies stop the round. A consistent entry can still name the wrong customer. Verify its source separately.
 

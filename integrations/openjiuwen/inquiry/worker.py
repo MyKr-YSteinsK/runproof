@@ -109,6 +109,13 @@ def main():
                 command = receive()
                 if command == {"op": "exit"}:
                     break
+                if command.get("op") == "refund_context":
+                    from ..answer_context import answer
+                    from ..review_batch import bind_workflow
+                    fields(command, "op", "packet", "rule")
+                    workflow = bind_workflow(driver, env, Path(sys.argv[1]))
+                    emit(answer(command["packet"], "openjiuwen", command["rule"], workflow))
+                    continue
                 if command.get("op") == "refund_retest":
                     from ..answer_trial import one_question
                     from ..review_batch import bind_workflow

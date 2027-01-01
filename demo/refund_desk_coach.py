@@ -45,6 +45,10 @@ def arguments(modes):
     mode.add_argument("--stdio", action="store_true", help="send only public questions, one at a time")
     mode.add_argument("--candidate", action=io.Once, nargs=2, metavar=("RUN", "SHA256"),
                       help="for --retest, import an independent single-program coach run without asking new questions")
+    cmd.add_argument("--trace-context", action="store_true",
+                     help="for --retest --rule, change one context-sensitive answer and resume the same policy")
+    cmd.add_argument("--workflow-python", type=Path, action=io.Once, metavar="SDK_PYTHON",
+                     help="run that experiment through pinned local openJiuwen workflows (includes --trace-context)")
     single.disconnect_option(cmd)
     cmd.add_argument("--sdk-python", type=Path, action=io.Once, dest="reviewer",
                      help="run replayable continuations through the pinned local openJiuwen ReActAgent")
@@ -238,6 +242,8 @@ def run(args, progress, checkpoints):
     from demo import refund_desk_diagnosis, refund_desk_regression
 
     need(not (args.check and args.out), "CHECK_READ_ONLY")
+    if args.trace_context or args.workflow_python:
+        need(args.retest and args.rule and not args.reviewer, "INTERVENTION_MODE")
     if args.retest:
         need(args.program is not None, "REGRESSION_PROGRAM")
         need((args.stdio or args.rule or args.candidate) and not (args.reviewer or args.on_disconnect),
@@ -304,6 +310,10 @@ def main(args):
         from demo import refund_desk_diagnosis_view
 
         refund_desk_diagnosis_view.show(result, args.en)
+        print("To change one step and return control to the same policy, try --rule example-double-retry "
+              "--trace-context in the retest above." if args.en else
+              "想看改对一步后程序还会不会再犯错，把上面复测命令的 --rule receipts-first 换成 "
+              "--rule example-double-retry --trace-context。")
     elif result["report"]["schema"] == desk_regression.SCHEMA:
         from demo import refund_desk_regression_view
 

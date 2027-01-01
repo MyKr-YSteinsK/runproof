@@ -2,6 +2,21 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 改对一步后谁来查
+
+[RPF-680 检出与验收](https://github.com/MyKr-YSteinsK/runproof/issues/569) · [第一次练习](../project/REFUND_INTERVENTION.md) · [144 条记录的对照](../project/STAGE_CLOSEOUT.md#改对一步后谁来查)
+
+**已有本机合成记录。** 在对应版本的可信源码根运行。两个命令各自只需一份完整结果目录和另存的指纹，不需要安装 SDK。预期均退出 2，有待复核记录。先核对再打开 `index.html`。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/rpf-680/rev-1-20270101/framework03/once 044d14d11b20d44534d1514ce2251d549f2b9eacb4d9bef86529d15fdc43ad4f
+python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/rpf-680/rev-1-20270101/framework03/twice 57b74977ded91d0cc6d768ce5aec998d55963148e51e44d3fad83413174a354d
+```
+
+两版各 49 次。#02 与副本 #09 看第 4 步怎么改答，第 5 步查看 № 48。#05 先看第 2 步，再查 № 49。第一版交还后能报告回滚，第二版再次提议重发。两版另请的复核人都能查清。对应的原拦截仍保留。
+
+`framework03/verified.json` 列出五套固定策略、答复和本机审计指纹，SHA-256 为 `9a2eb8ffaef8c61a005b04010481a1e6de16d59225a33f63f6b7f47e96190d23`。本机 `.workflows` 中 `call-048.json` 与 `call-049.json` 保留回交的实际前文，`calls.json` 对照整份报告，`sdk/audit.json` 记录运行边界。保留在本机。另有 `matrix02/verified.json` 的十组策略复算，未调用 SDK。
+
 ## 原题都同答还有哪里会出错
 
 [RPF-679 检出与验收](https://github.com/MyKr-YSteinsK/runproof/issues/568) · [从头试一次](../project/REFUND_REGRESSION.md) · [四种改法的结果](../project/STAGE_CLOSEOUT.md#原题都同答还有哪里会出错)

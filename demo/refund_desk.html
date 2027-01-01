@@ -55,8 +55,16 @@
       <article tabindex="-1" id="focus">
         <div id="intake" aria-live="polite" hidden></div>
         <div id="stage" aria-live="polite"></div>
+        <button type="button" id="duelLaunch" aria-haspopup="dialog" aria-controls="duelPanel" hidden>
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 16h7c7 0 5-10 12-10h3M10 16c7 0 5 10 12 10h3"/>
+            <circle cx="27" cy="6" r="2.6"/><circle cx="27" cy="26" r="2.6"/>
+          </svg>
+          <span><strong id="duelName"></strong><span id="duelNote"></span></span>
+          <b aria-hidden="true">→</b>
+        </button>
         <div class="review-tools">
-          <button type="button" id="openLab" class="primary" hidden></button>
+          <button type="button" id="openLab" hidden></button>
           <button type="button" id="openCoach" hidden></button>
           <button type="button" id="openContext" hidden></button>
           <button type="button" id="openReply" hidden></button>
@@ -136,6 +144,20 @@
     <div id="rtPlay" hidden></div>
     <div id="rtPath"></div>
     <div id="rtSave"></div>
+  </div>
+</dialog>
+<dialog id="duelPanel" aria-labelledby="duelTitle">
+  <div class="bar duelTop">
+    <span id="duelCase"></span>
+    <div><button type="button" class="plain" id="duelLang"></button><button type="button" id="duelExit"></button></div>
+  </div>
+  <div class="duelBody">
+    <h2 id="duelTitle"></h2>
+    <p id="duelExplanation"></p>
+    <ol id="duelPath"></ol>
+    <div id="duelChoice"><button type="button" id="duelSwap" class="primary"></button></div>
+    <div id="duelResult" role="status" aria-atomic="true"></div>
+    <details id="duelAudit"><summary id="duelSummary"></summary><div id="duelEvidence"></div></details>
   </div>
 </dialog>
 <dialog id="labTray"><div id="labMount"></div></dialog>

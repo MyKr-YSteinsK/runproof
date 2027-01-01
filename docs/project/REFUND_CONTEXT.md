@@ -2,6 +2,8 @@
 
 [English](#english) · [调查台](REFUND_DESK.md#第一次试) · [整场复测](REFUND_COACH.md) · [实测和限制](STAGE_CLOSEOUT.md#去掉前文和换号分别改变了什么)
 
+想看程序下一步会怎么做，可以[只代入一次改答，再把调查交还给它](REFUND_INTERVENTION.md)。
+
 第 2 笔 25 元退款超时。Agent 先拿错文件，后来拿对。查到 **0 张退款回执** 时，还不知道交易有没有回滚。示例程序连续查到这里想再退一次。把最后一题单独交给它，它却选择查交易。少看了前文，还是换了会话编号？两个条件可以分开试。
 
 ## 先看同一题的三种问法
@@ -74,6 +76,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-context --check .local/received
 **0** 表示核对完成且没有待复核项。**2** 表示核对完成但原调查或本轮仍有待处理事项。**3** 表示中止，检查提示中的文件、轮次和步骤。中断后保留原件、残件和日志，先按已知指纹只读核对。验证无需原答题程序、SDK、云模型或新退款。报告不能证明材料签发者身份或授予操作权限。
 
 ## English
+
+[Change one decision and give the next step back to the same policy](REFUND_INTERVENTION.md#english) to check for a second mistake.
 
 For a fresh offline exercise, run the [first command](#先看同一题的三种问法) with `--en` on trusted source using CPython 3.11 or 3.12 with SQLite. Open handoff 04, step 4. On the [live desk](REFUND_DESK.md#english), give request 2 the wrong event file and then the correct one. Choose **Would the answer change without history?**
 
