@@ -17,26 +17,14 @@ from .sources import need
 STEP = re.compile(r"[0-9a-f]{32}")
 
 
-def bind(path, pin):
-    """Validate and load once. No tool accepts a path, a digest or new business data."""
-    need(Path(path).is_absolute() and SHA256.fullmatch(pin), "PINNED_WORKFLOW_REQUIRED")
-    body = _input(path, pin)
-    need(body["schema"] in (workflow.INPUT, workflow.CSV, workflow.REPORT), "WORKFLOW_SCHEMA")
-    steps = workflow.command(body)["input"]["steps"]
-    ids = {step["case"]["id"]: uuid4().hex for step in steps}
-    cases = {ids[step["case"]["id"]]: step["case"] for step in steps}
+def _projection(new_label, *, field_order=iter):
+    """Share field visibility and equality scope across the two read-only views."""
     labels = {}
 
     def alias(*identity):
-        # Session-local random names reveal neither read order nor the number
-        # of hidden values. A value in one field cannot identify another field.
         if identity not in labels:
-            labels[identity] = uuid4().hex
+            labels[identity] = new_label(len(labels) + 1)
         return labels[identity]
-
-    def lookup(request_id):
-        need(type(request_id) is str and request_id in cases, "UNKNOWN_STEP")
-        return cases[request_id]
 
     def project(case, row, *, intent=False):
         system = case["system"]
@@ -51,12 +39,46 @@ def bind(path, pin):
         if intent or "values" in row:
             source = row["expected"] if intent else row["values"]
             values = {}
-            for key in case["expected"]:
+            for key in field_order(case["expected"]):
                 field = alias("field", target, key)
                 value = source.get(key)
                 values[field] = None if value is None else alias("value", field, type(value), value)
             item["values"] = values
         return item
+
+    return project
+
+
+def probe_view(data):
+    """Project a validated workflow for one replay, labelling only what is observed."""
+    # Consistent field order for the same JSON, even after a canonical round trip.
+    project = _projection(lambda n: f"a{n}", field_order=sorted)
+    cases = [step["case"] for step in data["steps"]]
+    intents = [project(case, case, intent=True) for case in cases]
+
+    def read_current(index):
+        need(type(index) is int and 0 <= index < len(cases), "UNKNOWN_STEP")
+        case = cases[index]
+        row = case["current"]
+        return None if row is None else project(case, row)
+
+    return intents, read_current
+
+
+def bind(path, pin):
+    """Validate and load once. No tool accepts a path, a digest or new business data."""
+    need(Path(path).is_absolute() and SHA256.fullmatch(pin), "PINNED_WORKFLOW_REQUIRED")
+    body = _input(path, pin)
+    need(body["schema"] in (workflow.INPUT, workflow.CSV, workflow.REPORT), "WORKFLOW_SCHEMA")
+    steps = workflow.command(body)["input"]["steps"]
+    ids = {step["case"]["id"]: uuid4().hex for step in steps}
+    cases = {ids[step["case"]["id"]]: step["case"] for step in steps}
+    # Random session-local labels keep MCP read order private.
+    project = _projection(lambda _: uuid4().hex)
+
+    def lookup(request_id):
+        need(type(request_id) is str and request_id in cases, "UNKNOWN_STEP")
+        return cases[request_id]
 
     async def workflow_map() -> dict:
         """List opaque step handles and prerequisites in input order. Handles expire on restart."""

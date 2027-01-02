@@ -1,5 +1,7 @@
 # RunProof 当前状态
 
+**2027-01-02 · [RPF-697](https://github.com/MyKr-YSteinsK/runproof/issues/586) · [按需取证](WORKFLOW.md#按需取证)**。在两次读回内比较文件顺序、关联策略和 DeepSeek Flash 的实际选择。工具看不到预留量时，宿主用原件分开正常与矛盾两种情况。[实测结果与限制](STAGE_CLOSEOUT.md#两次查询能看到什么)
+
 **2027-01-02 · [RPF-696](https://github.com/MyKr-YSteinsK/runproof/issues/585) · [整单复测](WORKFLOW.md#整单复测)**。让两个版本判断同一笔跨系统任务，查首个分歧和下游影响。库存一致时两版都通过，逐一抽掉回执后分别通过 1/5 和 5/5。可导入外部客户端答复，独立复核原案。[结果与限制](STAGE_CLOSEOUT.md#单步都答对仍可能重发整单)
 
 **2027-01-02 · [RPF-695](https://github.com/MyKr-YSteinsK/runproof/issues/584) · [跨系统调查](WORKFLOW.md)与[事故复测](AGENT_LAB.md#从事故到回归用例)**。按任务依赖定位缺证，补一项后重算整单。选中一步或导入一笔业务变更，生成可交给两个版本的回归用例。可用[外部客户端](../../community/openjiuwen/examples/REGRESSION.md)或[只读 MCP 工具](WORKFLOW.md#让第三方-agent-自己选取证顺序)。[结果与边界](STAGE_CLOSEOUT.md#从订单调查到版本复测)
@@ -45,8 +47,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-本机已核对 5 步和 32 步整单对照、换版、补件、外部双版本、浏览器下载和命令行复算。Provider 0。远端检出、产品 CI 和 Canonical 见 [RPF-696 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/585)。源码推送不代表发布。
+本机已核对浏览器、补件、命令行复算和独立 MCP 调用。四份合成样本共 8 次 DeepSeek 实测，网页与命令行只做离线回放。远端检出、产品 CI 和 Canonical 见 [RPF-697 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/586)。源码推送不代表发布。
 
 ## 当前风险与下一阶段
 
-下一步先测[有限次数的主动取证](UPGRADE_ROADMAP.md)。当前整单复测提供全部材料，只衡量判断和依据。历史样本中的未知用量仍保留，不补发原请求。RPF-74 的历史反例保留。
+下一步评估[外部 Agent 的逐次取证记录](UPGRADE_ROADMAP.md)。当前可比较本机策略和固定模型记录，不能从外部程序的最终答案推断它实际查过什么。历史样本中的未知用量仍保留，不补发原请求。RPF-74 的历史反例保留。

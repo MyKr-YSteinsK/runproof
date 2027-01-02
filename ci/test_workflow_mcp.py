@@ -1,12 +1,13 @@
 """The MCP handling layer is offline-testable without importing the MCP SDK."""
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from demo import incident
-from integrations.openjiuwen.inquiry import workflow, workflow_mcp
-from integrations.openjiuwen.inquiry.sources import canonical, digest
+from integrations.openjiuwen.inquiry import workflow, workflow_comparison, workflow_mcp
+from integrations.openjiuwen.inquiry.sources import canonical, digest, strict
 
 
 class WorkflowMCP(unittest.IsolatedAsyncioTestCase):
@@ -25,6 +26,84 @@ class WorkflowMCP(unittest.IsolatedAsyncioTestCase):
             "workflow_map": set(), "workflow_request": {"request_id"},
             "workflow_read": {"request_id", "source_id"}})
         return {f.__name__: f for f, args in registered}
+
+    async def compare_views(self, data, order):
+        tools = self.tools(data)
+        ids = [row["request_id"] for row in (await tools["workflow_map"]())["steps"]]
+        requests = [(await tools["workflow_request"](key))["intent"] for key in ids]
+        observations = [(await tools["workflow_read"](ids[i], "current"))["observation"] for i in order]
+        # Relabel random handles by first appearance, preserving equality across the trace.
+        labels = {}
+
+        def normalize(value):
+            if isinstance(value, str) and re.fullmatch("[a-f0-9]{32}", value):
+                return labels.setdefault(value, f"a{len(labels) + 1}")
+            if isinstance(value, dict):
+                return {normalize(k): normalize(v) for k, v in value.items()}
+            return value
+
+        intents, read = workflow_mcp.probe_view(data)
+        actual = intents + [read(i) for i in order]
+        self.assertEqual(actual, [normalize(row) for row in requests + observations])
+        return actual
+
+    async def test_replay_matches_mcp_with_missing_rows_exact_types_and_reordered_fields(self):
+        first, second, third, last = [step["case"] for step in self.data["steps"]]
+        first["expected"] = {"z": True, "a": 1}
+        first["current"]["values"] = {"z": 1, "note": "invisible"}
+        second["current"] = None
+        third["current"]["target"] = "OTHER"
+        last["current"] = {"target": last["target"], "version": last["version"] + 1, "values": last["expected"]}
+        order = [2, 1, 0, 3, 0]
+        view = await self.compare_views(self.data, order)
+        self.assertEqual(view, await self.compare_views(strict(canonical(self.data)), order))
+        self.assertNotIn("relative_version", view[4])
+        self.assertIsNone(view[5])
+        a, z = view[0]["values"]
+        self.assertEqual(set(view[6]["values"]), {a, z})
+        self.assertIsNone(view[6]["values"][a])
+        self.assertNotEqual(view[0]["values"][z], view[6]["values"][z])
+        self.assertEqual(view[7]["relative_version"], "later")
+        self.assertEqual(view[6], view[8])
+
+    async def test_hidden_cross_step_field_needs_host_even_after_all_current_reads(self):
+        data = workflow_comparison.example("agree")
+        previous, latest = [step["case"] for step in data["steps"][1:3]]
+        latest["expected"]["reserved"] = 2
+        latest["history"][0]["values"]["reserved"] = 2
+        latest["current"]["values"]["reserved"] = 2
+        previous["current"]["values"]["reserved"] = 2
+        self.assertEqual(workflow.command(data)["status"], "verified")
+        view = await self.compare_views(data, range(5))
+        previous["current"]["values"]["reserved"] = 3
+        self.assertEqual(workflow.command(data)["summary"]["conflict"], 2)
+        self.assertEqual(view, await self.compare_views(data, range(5)))
+
+    def test_replay_rejects_bad_indices_and_unobserved_rows_do_not_affect_aliases(self):
+        touched = []
+
+        class TrackedCase(dict):
+            def __getitem__(self, key):
+                if key == "current":
+                    touched.append(self["id"])
+                return super().__getitem__(key)
+
+        for step in self.data["steps"]:
+            step["case"] = TrackedCase(step["case"])
+        self.data["steps"][0]["case"]["current"]["version"] += 1
+        self.data["steps"][1]["case"]["current"]["version"] += 1
+        touched.clear()
+        intents, read = workflow_mcp.probe_view(self.data)
+        for bad in (-1, len(intents), True, 1.0, "1", None, []):
+            with self.assertRaisesRegex(ValueError, "UNKNOWN_STEP"):
+                read(bad)
+        self.assertEqual(touched, [])
+        observed = read(1)
+        self.assertEqual(touched, ["INV-02"])
+        self.data["steps"][0]["case"]["current"] = None
+        again, reread = workflow_mcp.probe_view(self.data)
+        self.assertEqual(intents, again)
+        self.assertEqual(observed, reread(1))
 
     async def test_only_explicit_reads_reveal_material_within_session(self):
         tools = self.tools(workflow.command(self.data))

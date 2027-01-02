@@ -6,7 +6,7 @@
 
 **Inventory changed. Did the carrier accept the shipment?** In **Workflows**, open the sample order. Check the missing receipt before anyone repeats a stock change. Select **Retest step** to turn that failure into a regression suite. [Compare two versions](docs/project/AGENT_LAB.md#english) or [connect your own clients](community/openjiuwen/examples/REGRESSION.md).
 
-Under **Compare versions**, try **Conflict 44 / 46**. Two observations show different counts for the same inventory revision. See which version spots the conflict and holds the shipment. Try **Match 44 / 44** and remove one receipt at a time to see which steps depend on it. [Run a whole workflow with two clients](docs/project/WORKFLOW.md#整单复测).
+**Which two records would you check first?** In **Targeted reads**, compare file order with related steps first and a recorded DeepSeek Flash investigation. Switch to the two hidden-field cases to see why the host needs the original records. [Try the four cases offline](docs/project/WORKFLOW.md#按需取证) or [run a whole workflow with two clients](docs/project/WORKFLOW.md#整单复测).
 
 **Can an Agent correct a blocked proposal?** In Change review, load the examples and select **Revise batch locally**. Compare the original proposal with the evidence requested and the revised decision. [Connect an external client](docs/project/AGENT_LAB.md#english) and replay the saved trace offline.
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/RunProofIcon";
 import { changeLabels, FindingPanel } from "./ChangeReview";
 import { WorkflowComparison } from "./WorkflowComparison";
+import { WorkflowProbe } from "./WorkflowProbe";
 import { canonicalChange, type ChangeCase } from "./changeReviewApi";
 import { appendEvidence, csvKeys, defaultColumns, gaps, inspectWorkflow, workflowExample, workflowFile, workflowTemplate, type Workflow } from "./workflowApi";
 import "./workflowDesk.css";
@@ -215,6 +216,7 @@ export function WorkflowDesk({ zh, onReplay }: Context) {
   return <section className="wf-desk cr-review" aria-label={t("跨系统调查","Cross-system review")}>
     <fieldset disabled={pending} aria-busy={pending}>
       <WorkflowComparison zh={zh} current={saved?.report} supplemented={!!saved?.baseline} save={save}>
+      <WorkflowProbe key={saved?.report.input_sha256} zh={zh} current={saved?.report.input} supplemented={!!saved?.baseline} save={save}>
       <div className="cr-toolbar">
         <button className="cr-primary wf-example" onClick={() => run()}><Icon name="play" />{t("核对订单示例","Check sample order")}</button>
         <button onClick={() => json.current?.click()}><Icon name="file" />{t("导入任务或报告","Import workflow or report")}</button>
@@ -241,6 +243,7 @@ export function WorkflowDesk({ zh, onReplay }: Context) {
           <p>{t("从一笔订单看配置、库存、物流和通知如何相互影响，定位第一处证据缺口。也可导入脱敏的 JSON 或 CSV，每个任务 1–32 步，输入与报告各限 256 KiB。",
             "Track configuration, inventory, shipping and notifications to the first evidence gap. Import sanitized JSON or CSV with 1–32 steps. Input and report must each fit 256 KiB.")}</p>
         </div>}
+      </WorkflowProbe>
       </WorkflowComparison>
     </fieldset>
   </section>;

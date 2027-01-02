@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-697 按需取证](https://github.com/MyKr-YSteinsK/runproof/issues/586) · [复算步骤](../project/WORKFLOW.md#按需取证) · [实测边界](../project/STAGE_CLOSEOUT.md#两次查询能看到什么)。本机 `.local/rpf-697/main/` 中，`dry/` 为离线预演，`live/start.json` 绑定样本和运行代码，`live/records.json` 与 `live/receipt.json` 对应 8 次已结算请求，按摘要复核，勿重发。`accept/commands.json` 记录 17 次命令，`mcp01/results.json` 是独立客户端验证，`qa02/` 保存浏览器下载与画面，最终检出见 `delivery.json`。
+
 [RPF-696 整单复测](https://github.com/MyKr-YSteinsK/runproof/issues/585) · [复算和外部接入](../project/WORKFLOW.md#整单复测)。本机 `.local/rpf-696/` 下，`main/final/commands.json` 记录 33 次命令及退出码。同目录下的 agree、conflict 及各自 32 步版本分别保留本机、反向和外部对照。原案满分仍提议重发见 `main/final/agree/unsafe/report.json`，缺件对照拦截见 `main/fragile.log`。另见 `cross/integration02/results.json`、`cross/binding02/results.json`、`main/qa02/` 和 `main/delivery.json`。原始报告与私有会话留在本机。
 
 [RPF-695 跨系统任务与事故复测](https://github.com/MyKr-YSteinsK/runproof/issues/584) · [复算步骤](../project/AGENT_LAB.md#从事故到回归用例) · [订单与 MCP](../project/WORKFLOW.md)。本机 `.local/rpf-695/` 中，`main/order/` 保存四步订单，`main/source/suite.json` 是 Q-627 原案和对照，`main/sdk/` 保存 openJiuwen 调度，`workflow/probe01.log` 是 MCP 调用。外部客户端对照见 `exchange/run01/turn4/report.json`，直接停手见 `exchange/run02/turn1/report.json`。浏览器实取文件见 `main/qa03/`，CLI 正反检查见 `main/cli.json`，交付见 `main/delivery.json`。向外部客户端只发送对应回合的提示包，不共享私有记录和答案。

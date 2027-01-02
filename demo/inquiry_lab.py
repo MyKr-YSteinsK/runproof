@@ -60,8 +60,12 @@ class Handler(BaseHTTPRequestHandler):
                          "img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
         if pin:
             self.send_header("X-Request-Sha256", pin)
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A browser may abort a previous read when its selection changes.
+            self.close_connection = True
 
     def allowed(self):
         return (self.headers.get_all("Host") == [self.server.host]
@@ -91,7 +95,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             need(len(raw) == int(lengths[0]), "INCOMPLETE")
             body = strict(raw)
-            if isinstance(body, dict) and ("workflow_comparison" in body or
+            if isinstance(body, dict) and ("workflow_probe" in body or
+                                          body.get("schema") == "runproof.workflow-probe.v1"):
+                from integrations.openjiuwen.inquiry import workflow_probe
+                result = workflow_probe.command(body)
+            elif isinstance(body, dict) and ("workflow_comparison" in body or
                                           body.get("schema") == "runproof.workflow-comparison.v1"):
                 from integrations.openjiuwen.inquiry import workflow_comparison
                 result = workflow_comparison.command(body)

@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from io import StringIO
 from threading import Thread
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from community.openjiuwen.examples.inquiry_agent import batch
 from demo import inquiry_exchange as exchange, inquiry_lab as cli, business_probe
@@ -16,6 +16,20 @@ from integrations.openjiuwen.inquiry.sources import canonical, digest, strict
 
 
 class Lab(unittest.TestCase):
+    def test_cancelled_browser_read_closes_only_that_response(self):
+        for stage in ("end_headers", "wfile.write"):
+            for error in (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+                handler = Mock(close_connection=False)
+                handler.configure_mock(**{stage + ".side_effect": error()})
+                cli.Handler.reply(handler, b"{}")
+                self.assertIs(handler.close_connection, True)
+                if stage == "end_headers":
+                    handler.wfile.write.assert_not_called()
+        handler = Mock()
+        handler.wfile.write.side_effect = OSError(errno.EIO, "unrelated failure")
+        with self.assertRaises(OSError):
+            cli.Handler.reply(handler, b"{}")
+
     @classmethod
     def setUpClass(cls):
         cls.group = practice.study()
@@ -183,6 +197,12 @@ class Lab(unittest.TestCase):
                 checked["rows"][0]["right_ok"] = False
                 self.assertEqual(post(canonical(checked))[0], 400)
                 self.assertEqual(post(canonical(task | {"workflow_comparison": "other"}))[0], 400)
+                status, probe = post(canonical({"workflow_probe": "hidden_conflict", "limit": 2}))
+                self.assertEqual((status, probe["linked"]["stop"], probe["host"]["decision"]), (200, "blind", "hold"))
+                self.assertEqual(post(canonical(probe)), (200, probe))
+                probe["host"]["decision"] = "confirm"
+                self.assertEqual(post(canonical(probe))[0], 400)
+                self.assertEqual(post(canonical({"workflow_probe": "agree", "limit": True}))[0], 400)
                 case = workflow["input"]["steps"][2]["case"]
                 status, suite = post(canonical({"regression": "prepare", "case": case}))
                 self.assertEqual((status, suite["cases"][0]["case"]), (200, case))
