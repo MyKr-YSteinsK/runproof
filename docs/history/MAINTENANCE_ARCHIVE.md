@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-02 跨业务调查与取证策略
+
+[RPF-680 至 692 的原始状态与各轮入口](https://github.com/MyKr-YSteinsK/runproof/blob/57d991aab350a76e6d56ccb1cd4559975f92223a/docs/project/CURRENT_STATE.md) · [RPF-692 检出回执](https://github.com/MyKr-YSteinsK/runproof/issues/581#issuecomment-8303956878) · [产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53278614525) · [Canonical 同次产物](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53278614616)。当次必需 987 项，982 项通过、5 项允许跳过，必需缺口为零。
+
+[交接后继续调查](../project/STAGE_CLOSEOUT.md#接手后调查又变了) · [接入自己的 Agent](../project/STAGE_CLOSEOUT.md#用同一笔事故复测-agent) · [原件核验](../project/STAGE_CLOSEOUT.md#原生材料保留专用核验) · [宿主补查和模型原提议](../project/STAGE_CLOSEOUT.md#停手后的一次补查) · [逐轮证据](../项目源文件/HANDOFF_INDEX.md)
+
 ## 2027-01-01 从改版复测到交还原程序
 
 [RPF-679 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/568#issuecomment-8276896839)对应 [`2ceed6c0`](https://github.com/MyKr-YSteinsK/runproof/tree/2ceed6c0df90d2937f870226ba587466eebe398c)。[产品 2,582 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53111289921/job/164468630792)，五个作业检出一致。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53111289994/job/164465601998)必需 987 项，982 通过、5 项允许跳过，两项必需缺口均为 0。

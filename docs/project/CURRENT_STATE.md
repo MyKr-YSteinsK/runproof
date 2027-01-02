@@ -1,32 +1,8 @@
 # RunProof 当前状态
 
-**2027-01-02 · [RPF-692](https://github.com/MyKr-YSteinsK/runproof/issues/581) [停手后的一次补查](AGENT_LAB.md#停手后只补查一次)**。工作台可对比模型原提议、宿主补查和独立裁决，下载三份文件离线复核。DeepSeek 新 12 案中原提议符合预期 8 项，核验后 9 项，补读 6 次后 12 项。含三笔矛盾历史，全部保留人工复核。[限制与对照](STAGE_CLOSEOUT.md#停手后的一次补查) · [证据入口](../项目源文件/HANDOFF_INDEX.md)。下一步用独立接入方的版本化业务变更验证补查能否跨业务复用。
+**2027-01-02 · [RPF-693](https://github.com/MyKr-YSteinsK/runproof/issues/582) · [让 Agent 带着反馈复查](AGENT_LAB.md#让-agent-带着反馈复查)**。工作台可以保留原提议，查看补查过程和新判断，也能导入独立客户端的纠正记录。新 24 笔中 5 笔原判有据，补查后确认 7 笔、转人工 12 笔。固定顺序读 49 次，按反馈先查问题来源读 37 次。均为合成输入和离线规则。[对照和局限](STAGE_CLOSEOUT.md#提议被拦后怎样修正) · [证据索引](../项目源文件/HANDOFF_INDEX.md)
 
-**2027-01-02 · [RPF-691](https://github.com/MyKr-YSteinsK/runproof/issues/580) [取证策略](AGENT_LAB.md#取证策略)**。工作台按同案比较两种固定顺序、自适应和 DeepSeek 实测回放，可下载原件独立复核，也能用自己的配置快照试算。16 案自适应读取 26 次，反转历史频次后需 33 次。模型第 7 案提前停手。[对照和局限](STAGE_CLOSEOUT.md#先查什么会影响调查成本) · [回执](../项目源文件/HANDOFF_INDEX.md)。下一步验证模型停手后何时值得补读历史，保留缺证时的人工复核。
-
-**2027-01-02 · [RPF-690](https://github.com/MyKr-YSteinsK/runproof/issues/579) [原件复核](AGENT_LAB.md#原件复核)**。配置保存和 ACGN 作品详情可在网页选择原件，核对后换人重开。配置支持补件前后对照和按原件重放已有只读 Agent 轨迹。ACGN 仅核对现状。41 组输入、55 次 CLI 和实际 openJiuwen 轨迹已在本机核对。[结果和局限](STAGE_CLOSEOUT.md#原生材料保留专用核验) · [证据入口](../项目源文件/HANDOFF_INDEX.md)。下一步在新样本上比较自适应取证的误判和成本。
-
-**2027-01-02 · [RPF-689](https://github.com/MyKr-YSteinsK/runproof/issues/578) [业务变更调查](AGENT_LAB.md#业务变更调查)**。可导入有版本的单对象变更，分别看原提交与当前字段，筛选被拦和多余停手的建议，修改条件复算，再用原件独立核对。独立预订程序、8 个示例和预先封存的 32 个跨业务案例均已走通。后者的 openJiuwen 固定策略 71 次查询得到 32 项有据建议，只读现状时为 32 次查询、13 项有据。首轮暴露并修复无关备注引起的误报。[边界与下一步](STAGE_CLOSEOUT.md#业务有版本时分别核对原提交与现状) · [证据索引](../项目源文件/HANDOFF_INDEX.md)。
-
-**2027-01-02 · [RPF-688](https://github.com/MyKr-YSteinsK/runproof/issues/577) [Agent 故障评测](AGENT_LAB.md)**。维护者可接入外部程序，在同一批配置和退款事故里比较原提议、核验后的处置和第一次分歧。独立 Python 客户端跑完 22 案，修复版从 12 项提议正确提高到 22 项，交换顺序找回同样 10 项退步。两者均为固定策略。[本轮证据](STAGE_CLOSEOUT.md#用同一笔事故复测-agent) · [接手与复跑](../项目源文件/HANDOFF_INDEX.md)。
-
-工作台可复算 DeepSeek 实测文件、ConfigCenter 保存调查及 ACGN 详情。网页不发起模型调用。先看配置 12，再试带原件与缺原件的对照。下一步优先用独立接入方的留出样本验证泛化。旧的退款调查台保留。
-
-**2027-01-02 · [RPF-687](https://github.com/MyKr-YSteinsK/runproof/issues/576) [接班复核](REFUND_DESK.md#接班复核)**。可按原因和进度找单，在本机标记已读、接手。后续调查会把旧标记转为复核提醒，离开待办也会保留提醒。[复核和断线恢复](STAGE_CLOSEOUT.md#接手后调查又变了) · 可直接对比接手时和现在的处理要求。下一步可按证据来源定位哪些原件仍缺、哪些已补。
-
-**2027-01-02 · [RPF-686](https://github.com/MyKr-YSteinsK/runproof/issues/575) [整簿交班](REFUND_DESK.md#整簿交班与变化对照)**。待办笔数和申请额都没变，仍发现 1 笔从等待补件变为缺件停止。页面按交班码对照，离线命令复算两份交班文件。[实测与边界](STAGE_CLOSEOUT.md#两次交班都是九笔)。
-
-**2027-01-02 · [RPF-685](https://github.com/MyKr-YSteinsK/runproof/issues/574) [全簿看板和待办](REFUND_DESK.md#查看全簿和待办)** 跨批次按最新位置去重，可查错件、待补件和转人工原因。重开 21 笔已接手的本机合成工单，找回 9 笔待跟进，筛「转人工 超过5000元」定位第 31 笔。[数据和限制](STAGE_CLOSEOUT.md#跨批次找回待办)
-
-**2027-01-02 · [RPF-684](https://github.com/MyKr-YSteinsK/runproof/issues/573) [批量核对订单](REFUND_DESK.md#一次查一组订单)** 预览筛选后最多 12 笔未开始订单，逐笔保存，可暂停、续查和单笔交接。本机 openJiuwen 核对 7 笔紧急微信订单，3 笔入账、2 笔回滚、2 笔转人工。另测丢失第二笔响应，只读核对后从第三笔继续。[验证与限制](STAGE_CLOSEOUT.md#七笔紧急退款)
-
-**2027-01-01 · [RPF-683](https://github.com/MyKr-YSteinsK/runproof/issues/572) [240 笔订单](REFUND_DESK.md#按订单查退款)** 8 类业务、6 个渠道、11 种原因，可搜索、筛选、续查。240 笔逐一提交匹配原件并复算，86 笔入账、88 笔回滚、66 笔转人工。系统使用本机合成原案。
-
-**2027-01-01 · [RPF-682](https://github.com/MyKr-YSteinsK/runproof/issues/571) [整组工单可跨次续查](REFUND_DESK.md#保存与恢复整组工单)** 普通调查首次加 `--save-worklist .local/refunds`，以后使用页面或终端给出的重开命令。openJiuwen 本机连续两次重启均找回六笔原进度。第 2 笔补齐后核实回滚，仍需人工追查错件。
-
-**2027-01-01 · [RPF-681 rev-2](https://github.com/MyKr-YSteinsK/runproof/issues/570#issuecomment-8280590003) [退款工单与交班](REFUND_DESK.md#退款工单与交班)** 普通调查台按退款单保留进度。切换后从已核对的位置续查，结论下可复制交班摘要。实际操作用本机合成原案，独立核验仍使用交接原件。
-
-**2027-01-01 · [RPF-680](https://github.com/MyKr-YSteinsK/runproof/issues/569) 能查出只修第一处还会漏掉的错误。** 空回执时两版程序都想重发，改成先查交易再交还给它们。一版能报告回滚，另一版又想再退一次。两次提议都被拦下。[第一次试](REFUND_INTERVENTION.md) · [核对工作流的实际作答](STAGE_CLOSEOUT.md#改对一步后谁来查)
+从 [Agent 工作台](AGENT_LAB.md) 进入[版本化业务变更](AGENT_LAB.md#业务变更调查)、[ConfigCenter 和 ACGN 原件核对](AGENT_LAB.md#原件复核)、[取证策略](AGENT_LAB.md#取证策略)和[历史模型停手后的宿主补查](AGENT_LAB.md#停手后只补查一次)。[此前各轮交付](../history/MAINTENANCE_ARCHIVE.md#2027-01-02-跨业务调查与取证策略)
 
 ## 当前能做什么
 
@@ -61,14 +37,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本机已复核。** openJiuwen 0.1.21 分别执行五套固定策略，共 226 次公开作答。前两套各有 49 次，前 47 次选择相同，交还后的两次选择不同。另用 144 条记录复算十种策略。零次重发、零次云模型调用。[两份完整结果](../项目源文件/HANDOFF_INDEX.md#改对一步后谁来查) · [RPF-680 产品检查和 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/569)
-
-[调查台](REFUND_DESK.md#不知道文件位置时先问什么)可查看各个问法能区分几份、遇到平局如何选。答复丢失后只读核对，拒答时没有打开候选。页面文件缺失时，启动命令指向程序文件检查，保留原件和原指纹。
-
-[上一版 `2ceed6c0`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从改版复测到交还原程序)的产品检查 2,582 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。旧目录用生成时的可信源码复算。未发布。
+本轮本机已通过独立进程、离线复算、错批拒绝与浏览器下载检查。远端检出、产品 CI 和 Canonical 分别见 [RPF-693 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/582)。源码推送不代表发布。
 
 ## 当前风险与下一阶段
 
-**下一步优先检查第一次操作时能否看懂哪笔钱有变化、哪里仍需转人工。** 当前同场推演用两版固定策略，普通复测[支持独立接入](UPGRADE_ROADMAP.md#谁在给出改版答复)。首次使用者的实际操作仍待观察。RPF-74 的历史反例保留。
-
-**模型调用暂停。** [新一组 24 条留言](UPGRADE_ROADMAP.md#接下来优先解决什么)中已核到 3 次调用，第 4 次响应未通过核对，用量未知，剩下 20 条未发。整组不评分，不补发。[历史模型调查](INVESTIGATION.md#如何判断-agent-的价值)与当前离线固定策略分开统计。
+优先验证第三方 Agent 收到反馈后能否真正改变查询选择。对同一批新输入比较有无反馈，分别看确认、转人工、未解决和额外读取。网页只读已提供材料。历史模型样本中的未知用量仍保留，不补发原请求。RPF-74 的历史反例保留。

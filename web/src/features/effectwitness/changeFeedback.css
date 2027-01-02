@@ -1,0 +1,24 @@
+.cr-feedback { margin-top:14px; padding:13px 15px; border:1px solid var(--rp-edge); border-radius:10px; font-size:14px; overflow-wrap:anywhere }
+.cr-feedback .cr-toolbar > strong { display:inline-flex; align-items:center; gap:7px; margin-right:auto; color:var(--rp-strong); font-size:16px }
+.cr-feedback button { padding:6px 10px; min-height:36px }
+.cr-feedback .cf-run { border-color:var(--rp-accent); color:var(--rp-accent) }
+.cr-feedback .cf-run:hover:not(:disabled) { background:var(--rp-tint) }
+.cr-feedback p { margin:8px 0 0; color:var(--rp-muted); line-height:1.6 }
+.cf-batch, .cf-case, .cf-summary, .cf-route, .cf-route span { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
+.cf-batch, .cf-case { margin-top:12px; justify-content:space-between; color:var(--rp-muted) }
+.cf-batch { font-size:13px }
+.cf-summary { margin-top:6px; background:var(--rp-canvas); padding:8px 10px; border-radius:6px; gap:5px 20px; font-variant-numeric:tabular-nums }
+.cf-summary b { color:var(--rp-strong); margin-left:3px }
+.cf-case strong { color:var(--rp-strong) }
+.cf-result[data-outcome="confirmed"] .cf-case strong { color:var(--rp-good) }
+.cf-result[data-outcome="held"] .cf-case strong { color:var(--rp-warn) }
+.cf-result[data-outcome="unresolved"] .cf-case strong { color:var(--rp-danger) }
+.cf-result > button { margin-top:10px }
+.cf-route span { color:var(--rp-text) }
+.cf-route span:last-child { font-weight:600 }
+.cf-route .rp-icon { width:14px; color:var(--rp-muted) }
+@container (max-width:650px) {
+  .cr-feedback .cr-toolbar > strong { flex-basis:100% }
+  .cr-feedback { padding:12px }
+  .cf-summary { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px }
+}

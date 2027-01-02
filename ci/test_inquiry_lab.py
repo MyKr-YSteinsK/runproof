@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from community.openjiuwen.examples.inquiry_agent import batch
 from demo import inquiry_exchange as exchange, inquiry_lab as cli, business_probe
-from integrations.openjiuwen.inquiry import lab, practice
+from integrations.openjiuwen.inquiry import change_feedback, changes, lab, practice
 from integrations.openjiuwen.inquiry.sources import canonical, digest, strict
 
 
@@ -175,6 +175,13 @@ class Lab(unittest.TestCase):
                 self.assertEqual(post(b'{"left":0,"left":"script","right":"adaptive"}')[0], 400)
                 self.assertEqual(post(data), (200, self.report))
                 self.assertEqual(post(canonical({"file": self.report})), (200, self.report))
+                correction = {"feedback": changes.examples()}
+                trace = change_feedback.command(correction)
+                self.assertEqual(post(canonical(correction)), (200, trace))
+                self.assertEqual(post(canonical(correction | {"trace": trace})), (200, trace))
+                trace["rows"][0]["steps"][0]["result"] = None
+                self.assertEqual(post(canonical(correction | {"trace": trace}))[0], 400)
+                self.assertEqual(post(canonical(correction | {"client": "unexpected"}))[0], 400)
                 self.assertEqual(post(b'{"probe":"acgn","condition":"clean"}')[1]["decision"], "matches")
                 status, comparison = post(b'{"order":true}')
                 self.assertEqual(status, 200)

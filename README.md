@@ -4,6 +4,8 @@
 
 **What did your Agent actually change?** RunProof is an **Agent Reliability** workbench. Reproduce a tool timeout, follow the evidence an Agent asked for, compare two versions and save a failing case for the next run. Independent checks separate an Agent's proposal from the action the evidence supports.
 
+**Can an Agent correct a blocked proposal?** In Change review, load the examples and select **Revise batch locally**. Compare the original proposal with the evidence requested and the revised decision. [Connect an external client](docs/project/AGENT_LAB.md#english) and replay the saved trace offline.
+
 ## Compare two Agent versions
 
 From a trusted checkout with CPython 3.11 or 3.12, try the offline comparison. Use a fresh output directory.

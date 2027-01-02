@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/RunProofIcon";
+import ChangeFeedback from "./ChangeFeedback";
 import ChangeStrategy from "./ChangeStrategy";
 import {
   canonicalChange, changeFile, exampleRequest, inspectChanges, proposals, replaceCase,
@@ -44,7 +45,9 @@ function download(data: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function FindingPanel({ zh, item, result }: { zh: boolean; item: ChangeCase; result: Finding }) {
+export function FindingPanel({ zh, item, result, children }: {
+  zh: boolean; item: ChangeCase; result: Finding; children?: ReactNode;
+}) {
   const { t, proposal, status, current, reason } = copy(zh);
   const note = item.proposal === "retry" ? t("核对过程不允许重发。", "A second write is never permitted.")
     : item.proposal === "active" && result.committed && result.current !== "same"
@@ -66,6 +69,7 @@ export function FindingPanel({ zh, item, result }: { zh: boolean; item: ChangeCa
       <strong>{t("建议", "Recommendation")} · {proposal[result.recommendation]}</strong>
       <p>{note} {reason[result.reason] ?? result.reason}</p>
     </div></div>
+    {children}
     <dl className="cr-sources">
       <dt>{t("原请求", "Request")}</dt><dd>{key(item)}</dd>
       <dt>{t("回执", "Receipt")}</dt><dd>{key(item.receipt)}</dd>
@@ -172,7 +176,7 @@ export default function ChangeReview({ zh }: { zh: boolean }) {
               }}>{kind === "all" ? t("全部","All") : status[kind]} <strong>{matches.length}</strong></button>;
           })}
           {dirty && t("修改待核，统计仍为上次结果。","Edits pending. Counts refer to the prior result.")}
-          {filter !== "all" && t("导出与策略对照仍包含整批。","Exports and comparisons include all cases.")}
+          {filter !== "all" && t("导出、纠正与策略对照仍包含整批。","Exports, corrections and comparisons include all cases.")}
         </div>
         <div className="cr-grid">
           <aside>{report.input.cases.map((c, i) => (filter === "all" || report.rows[i].assessment === filter) && <button key={c.id} disabled={dirty} aria-pressed={i === index}
@@ -183,7 +187,10 @@ export default function ChangeReview({ zh }: { zh: boolean }) {
           <article>
             <h2>{item.system} · {item.id}</h2>
             {dirty ? <p role="status">{t("证据或提议已更改，请重算或撤销后再切换。","Evidence or proposal changed. Recheck or undo before switching cases.")}</p>
-              : <FindingPanel zh={zh} item={item} result={report.rows[index]} />}
+              : <FindingPanel zh={zh} item={item} result={report.rows[index]}>
+                  <ChangeFeedback key={report.input_sha256} report={report} index={index} zh={zh}
+                    proposal={proposal} download={download} onJump={i => { setFilter("all"); setIndex(i); }} />
+                </FindingPanel>}
             {!dirty && <ChangeStrategy key={report.input_sha256} report={report} index={index} zh={zh} />}
             <div className="cr-editor">
               <h3>{t("改变条件，验证 Agent 的建议", "Test the proposal under different conditions")}</h3>

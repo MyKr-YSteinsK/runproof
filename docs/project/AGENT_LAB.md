@@ -91,6 +91,43 @@ python -E -S -B -m demo.config_inquiry review --intent INTENT SHA256 --snapshot 
 
 只接收 `review` 的只读记录。带派发控制器的 `start` 记录仍须按原目录用 `demo.config_inquiry verify` 核对。重放会核对每个动作和当步可见信息，文件中的引擎声明无法单独证明执行者身份。来源、签发者和业务事实的真实性需要独立核实。
 
+## 让 Agent 带着反馈复查
+
+构建后执行 `python -E -S -B -m demo.inquiry_lab serve --changes`，打开本机地址并载入示例。点「本机纠正整批」，再切换左侧记录。上方的筛选和判断保留原提议，复查面板单列修正结果。打开工单 OPS-02，读回看起来已经结单，但查不到原回执，仍需人工追查。库存 INV-01 可确认当时写入了 48 件，不能再说现在仍是 48 件。
+
+「导出输入模板」和「下载纠正记录」保存本次整批输入与过程。换人复核时导入原输入，再点「复核纠正记录」。网页会按当前输入还原每次查询，拒绝不相符的记录。要核对最初收到的文件，请另存来自可信渠道的两份 SHA-256。网页复查请求含两份文件，合计超过 256 KiB 时改用命令行。编辑后重新核验，原批次的纠正记录不能移用。
+
+### 外部程序如何回答
+
+[独立客户端](../../community/openjiuwen/examples/change_reviewer.py)只用标准库。将下列 PowerShell 中的 `$py` 设为可信的 CPython 绝对路径，在仓库根目录运行。示例使用全新目录和内存中的会议室预订系统。用自己的输入时，替换 `$source` 和 `$pin` 即可，输入需在 `.local` 下。
+
+```powershell
+$folder = ".local/rooms-" + [guid]::NewGuid().ToString("N")
+New-Item -ItemType Directory $folder | Out-Null
+$source = "$folder/rooms.json"
+& $py -I -S -B community/openjiuwen/examples/booking_changes.py | Set-Content -Encoding ascii $source
+$pin = (Get-FileHash $source).Hash.ToLowerInvariant()
+$baseArgs = @("-E","-S","-B","-m","demo.change_feedback","--input",$source,$pin)
+$step = "$folder/0"
+$status = & $py @baseArgs --start --out $step | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "Start failed" }
+for ($i = 1; $i -le 4 -and $status.pending; $i++) {
+    $reply = "$folder/reply-$i.json"
+    $packetPin = $status.files.'prompts.json'
+    $answer = & $py -I -S -B community/openjiuwen/examples/change_reviewer.py "$step/prompts.json" $packetPin $reply | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw "Client failed" }
+    $resume = @("--resume","$step/private.json",$status.files.'private.json',"--reply",$reply,$answer.reply_sha256)
+    $step = "$folder/$i"
+    $status = & $py @baseArgs @resume --out $step | ConvertFrom-Json
+    if ($LASTEXITCODE -notin 0,2) { throw "Resume failed" }
+}
+& $py @baseArgs --verify "$step/feedback.json" $status.feedback_sha256
+```
+
+- 对外只交本轮 `prompts.json` 和文件指纹。替换客户端的 `choose(view, policy)` 即可测试自己的策略。程序看到的是原提议、待核对的方向、请求标签和已查结果，保留版本号、值类型及相等关系。反馈来自宿主先核对整批材料，有提示的复查不能当作盲测。不要发送原始业务材料、私有状态或密钥。
+- 每次选一项，可读 `receipt`、`history`、`current` 各一次，再提议一次。新提议是 `confirm`、`active`、`hold` 或 `retry`。重发永远不执行。新确认必须实际查完三处，转人工需查到核验指出的问题来源，同版本矛盾需同时查历史和现状。有据项保持原判，不再查询。
+- 客户端默认先查反馈指出的来源。为客户端增加 `--policy fixed` 则固定先查回执，`--policy stop` 则一律停手。预订样例默认保留一笔、确认一笔、转人工一笔。命令退出 0 表示本轮已处理或最终无未解决提议，2 表示仍有未解决提议，3 表示材料或操作无效。即使复算一致，也要查看 `held` 和 `unresolved`。记录只能证明步骤与输入相容，无法认证答复人、外部调用费用或业务来源。
+
 ## 业务变更调查
 
 运行上面的服务时加 `--changes` 可直达这一页。按「载入示例」，选库存 INV-01。回执和历史都指向第 18 版的 48 件，当前第 21 版只剩 46 件。原提交有证据，当前数量已变化。切到工单 OPS-02，当前值虽然一致，却没有原回执。两笔都不能重新发起写入。
@@ -200,6 +237,8 @@ python -E -S -B -m demo.inquiry_lab serve --config-review .local/save-a REPORT_S
 - [独立 MCP 连接器](../../community/openjiuwen/ECOSYSTEM.md)用于复核退款重发建议的位置。它接受自己的交接格式，不直接读取本页的 lab.json。
 
 ## English
+
+In Change review, load the examples and select **Revise batch locally**. Inventory INV-01 illustrates a verified original commit whose current values have changed. Save both the input template and the trace. Import the same input, then select **Replay trace**. The browser runs local rules and can check an external trace without executing client code. To try a separate process, follow the [PowerShell example](#外部程序如何回答) and replace only the [client's decision function](../../community/openjiuwen/examples/change_reviewer.py). The host has already checked the submitted evidence. The hint and read counts describe a guided correction, not a blind trial. No write can be retried.
 
 In Read strategy switch to the 12 new cases. Compare the original DeepSeek proposal, the one additional observation selected by the host and the verified outcome. Cases 1 and 2 diverge only after checking history. Select the three downloads and run `python -E -S -B -m demo.config_inquiry recover --help` for the offline handoff. Provide each original file and its SHA-256. Allow one extra read explicitly with `--extra-reads 1`. Use `--unavailable history` to test a failed read. An unavailable source cannot establish rollback. The host never retries a write.
 

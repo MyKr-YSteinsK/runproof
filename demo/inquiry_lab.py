@@ -91,7 +91,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             need(len(raw) == int(lengths[0]), "INCOMPLETE")
             body = strict(raw)
-            if isinstance(body, dict) and "order" in body:
+            if isinstance(body, dict) and "feedback" in body:
+                from integrations.openjiuwen.inquiry import change_feedback
+                result = change_feedback.command(body)
+            elif isinstance(body, dict) and "order" in body:
                 from demo import evidence_order
                 result = evidence_order.command(body)
             elif isinstance(body, dict) and ("native" in body or "native_example" in body):
