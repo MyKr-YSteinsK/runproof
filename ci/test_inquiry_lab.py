@@ -154,6 +154,17 @@ class Lab(unittest.TestCase):
                 self.assertEqual(post(data), (200, self.report))
                 self.assertEqual(post(canonical({"file": self.report})), (200, self.report))
                 self.assertEqual(post(b'{"probe":"acgn","condition":"clean"}')[1]["decision"], "matches")
+                status, review = post(b'{"changes":"examples"}')
+                self.assertEqual(status, 200)
+                self.assertEqual(post(canonical(review["input"])), (200, review))
+                self.assertEqual(post(canonical(review)), (200, review))
+                status, trace = post(canonical({"strategies": review["input"]}))
+                self.assertEqual(status, 200)
+                self.assertEqual(trace["input_sha256"], review["input_sha256"])
+                self.assertEqual(trace["engine"], "rules")
+                self.assertEqual(post(canonical({"strategies": review["input"], "sdk_python": "ignored"}))[0], 400)
+                self.assertEqual(post(canonical(review | {"rows": []}))[0], 400)
+                self.assertEqual(post(b'{"changes":0,"changes":"examples"}')[0], 400)
                 self.assertEqual(post(b'{"command":"run"}')[0], 400)
                 for path, status in (("/runs/one", 200), ("/overview", 200), ("/effectwitness/cross-domain", 200),
                                      ("/.local/", 404), ("/assets/../index.html", 404)):

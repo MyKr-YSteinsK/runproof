@@ -8,9 +8,10 @@ import re
 import sys
 import time
 
-from demo.inquiry_practice import LIMIT, ROOT, _fresh, _read, error_code, write_new
+from demo.inquiry_practice import LIMIT, ROOT, _fresh, _path, _read, error_code, write_new
 from demo.prepare_openjiuwen import local
-from integrations.openjiuwen.inquiry import lab, practice
+from integrations.jiuwenswarm.saved_files import read_saved_file, require_received_directory
+from integrations.openjiuwen.inquiry import changes, lab, practice
 from integrations.openjiuwen.inquiry.session import Once
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need, strict
 
@@ -88,7 +89,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             need(len(raw) == int(lengths[0]), "INCOMPLETE")
             body = strict(raw)
-            if isinstance(body, dict) and "probe" in body:
+            if isinstance(body, dict) and ("changes" in body or body.get("schema") in (changes.INPUT, changes.REPORT)):
+                result = changes.command(body)
+            elif isinstance(body, dict) and set(body) == {"strategies"}:
+                from integrations.openjiuwen.inquiry.change_agent import run
+                result = run(body["strategies"])
+            elif isinstance(body, dict) and "probe" in body:
                 from demo.business_probe import probe
                 result = probe(body, self.server.reports)
             else:
@@ -108,12 +114,43 @@ def server(group, pages, port=0, reports=None):
     return gateway
 
 
+def change_file(path, pin):
+    # Unlike pre-existing exact-byte lab exports, operator inputs may be formatted JSON.
+    path = _path(path)
+    require_received_directory(ROOT, path.parent, allow_local_root=True)
+    raw = read_saved_file(path, changes.LIMIT)
+    need(0 < len(raw) <= changes.LIMIT and sha256(raw).hexdigest() == pin, "WRONG_FILE")
+    data = strict(raw)
+    need(type(data) is dict and data.get("schema") in (changes.INPUT, changes.REPORT), "CHANGE_SCHEMA")
+    return data
+
+
+def review_changes(args):
+    data = change_file(*args.file) if args.file else changes.examples()
+    result = changes.command(data)
+    if args.against:
+        need(data["schema"] == changes.REPORT, "REPORT_REQUIRED")
+        need(canonical(change_file(*args.against)) == canonical(result["input"]), "SOURCE_MISMATCH")
+    if args.out:
+        folder = _fresh(args.out)
+        write_new(folder / "changes.json", result["input"])
+        write_new(folder / "review.json", result)
+    rows = result["rows"]
+    counts = {name: sum(row["assessment"] == name for row in rows)
+              for name in ("supported", "blocked", "unnecessary_hold")}
+    print(json.dumps({"cases": len(rows), **counts, "input_sha256": result["input_sha256"],
+                      "report_sha256": digest(result), "compared_to_source": bool(args.against),
+                      "writes_authorized": False}))
+    return 2 if any(row["assessment"] != "supported" or not row["committed"] for row in rows) else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cmds = ap.add_subparsers(dest="op", required=True)
     serve = cmds.add_parser("serve", allow_abbrev=False)
     serve.add_argument("--build", type=Path, action=Once)
     serve.add_argument("--port", type=int, action=Once)
+    serve.add_argument("--changes", action="store_true", help="open the business change view")
     serve.add_argument("--config-review", action=Once, nargs=2, metavar=("FOLDER", "REPORT_SHA256"))
     serve.add_argument("--acgn-review", action=Once, nargs=4, metavar=("INTENT", "SHA256", "RESPONSE", "SHA256"))
     compare = cmds.add_parser("compare", allow_abbrev=False)
@@ -128,14 +165,22 @@ def main(argv=None):
     check = cmds.add_parser("check", allow_abbrev=False)
     check.add_argument("file")
     check.add_argument("sha256")
+    review = cmds.add_parser("changes", allow_abbrev=False, help="check versioned changes offline")
+    source = review.add_mutually_exclusive_group(required=True)
+    source.add_argument("--examples", action="store_true")
+    source.add_argument("--file", nargs=2, action=Once, metavar=("JSON", "SHA256"))
+    review.add_argument("--against", nargs=2, action=Once, metavar=("INPUT", "SHA256"))
+    review.add_argument("--out", type=Path, action=Once)
     args = ap.parse_args(argv)
     try:
+        if args.op == "changes":
+            return review_changes(args)
         group = practice.study()
         if args.op == "serve":
             from demo.business_probe import attached
             reports = attached(args.config_review, args.acgn_review)
             with server(group, assets(args.build or Path(BUILD)), args.port or 0, reports) as gateway:
-                print(gateway.origin + PAGE + "?view=lab", flush=True)
+                print(gateway.origin + PAGE + "?view=lab" + ("&mode=changes" if args.changes else ""), flush=True)
                 end = time.monotonic() + 45 * 60
                 while time.monotonic() < end:
                     gateway.handle_request()

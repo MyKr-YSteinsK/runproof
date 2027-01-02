@@ -85,6 +85,7 @@ jobs:
           ci.test_config_center_save_evidence ci.test_config_center_save_flow
           ci.test_config_settings ci.test_config_save_case ci.test_config_history ci.test_config_inbox
           ci.test_config_inquiry_facts ci.test_inquiry_dispatch ci.test_inquiry_lab
+          ci.test_changes ci.test_change_agent
           ci.test_rpf100_product ci.test_rpf112_competition
           ci.test_rpf114_competition_agent ci.test_rpf113_competition_bundle ci.test_rpf114_competition_bundle
           runtime.tests.test_effectwitness_request_replay runtime.tests.test_effectwitness_lab_cross_domain_portable

@@ -1,0 +1,82 @@
+.il-desk > [hidden] { display:none }
+.cr-switch, .cr-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.cr-switch { margin:14px 0; gap:0; border-bottom:1px solid var(--rp-line) }
+.cr-switch button, .cr-review button, .cr-review select {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; min-width:0; max-width:100%;
+  min-height:40px; color:var(--rp-ink); border:1px solid var(--rp-edge); background:var(--rp-surface);
+  font-weight:600; border-radius:8px; padding:7px 13px;
+}
+.cr-switch button {
+  color:var(--rp-muted); border:0; border-bottom:3px solid transparent; border-radius:0;
+  padding:10px 16px; margin-bottom:-1px; font-size:15px;
+}
+.cr-switch button:hover, .cr-switch button[aria-pressed=true] { color:var(--rp-strong) }
+.cr-switch button[aria-pressed=true] { border-color:var(--rp-accent) }
+.cr-review fieldset { padding:0; margin:18px 0; border:0; min-width:0 }
+.cr-review button:hover:not(:disabled), .cr-review select:hover { border-color:var(--rp-accent) }
+.cr-review button.cr-primary { color:var(--rp-surface); background:var(--rp-accent); border-color:var(--rp-accent) }
+.cr-review button.cr-primary:hover:not(:disabled) { background:var(--rp-strong) }
+.cr-review :disabled:is(button, select) { opacity:.6; cursor:default }
+.cr-review h2 { margin:0 0 13px; font-size:20px }
+.cr-intro { padding:24px; margin-top:18px; background:var(--rp-canvas); border-radius:12px }
+.cr-intro p { color:var(--rp-text); max-width:75ch; margin-bottom:8px }
+.cr-review [role=alert], .cr-review [role=status], .cr-summary {
+  color:var(--rp-text); padding:10px 14px; margin:14px 0; background:var(--rp-canvas); border-radius:8px;
+}
+.cr-review [role=alert] { background:var(--rp-rose); color:var(--rp-danger) }
+.cr-review [role=status] { background:var(--rp-sand); color:var(--rp-warn) }
+.cr-review .cr-summary {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:14px 0; padding:8px; color:var(--rp-muted)
+}
+.cr-summary span { padding:0 6px }
+.cr-summary button { background:transparent; border:1px solid transparent; min-height:34px; padding:5px 10px }
+.cr-summary button[aria-pressed=true] { background:var(--rp-surface); color:var(--rp-accent); border-color:var(--rp-edge) }
+.cr-grid :is(aside button, h2, dd), .cr-review code { overflow-wrap:anywhere }
+.cr-grid { display:grid; grid-template-columns:minmax(170px,23%) minmax(0,1fr); gap:24px; margin:20px 0 }
+.cr-grid aside { display:flex; flex-direction:column; max-height:640px; overflow:auto; gap:4px; padding:4px }
+.cr-grid aside button {
+  flex:none; flex-direction:column; align-items:flex-start; gap:3px; text-align:left;
+  padding:10px 14px; border:0; background:var(--rp-canvas);
+}
+.cr-grid aside button:hover:not(:disabled), .cr-grid aside button[aria-pressed=true] { background:var(--rp-tint) }
+.cr-grid aside button[aria-pressed=true] { box-shadow:inset 3px 0 var(--rp-accent); color:var(--rp-strong) }
+.cr-grid .supported { color:var(--rp-good) }
+.cr-grid .blocked { color:var(--rp-danger) }
+.cr-grid .unnecessary_hold { color:var(--rp-warn) }
+.cr-grid small { font-size:13px; color:var(--rp-muted); font-weight:500 }
+.cr-outcome { display:grid; grid-template-columns:1fr 1fr 1.45fr; border-block:1px solid var(--rp-line); padding:11px 0; margin-bottom:13px }
+.cr-outcome > div + div { border-left:1px solid var(--rp-line); padding-left:16px }
+.cr-outcome strong { display:block; font-size:18px; margin-top:3px }
+.cr-next { display:flex; gap:10px; padding:12px 14px; border-radius:9px; color:var(--rp-strong); background:var(--rp-tint) }
+.cr-next .rp-icon { margin-top:2px; flex:none }
+.cr-next p { color:var(--rp-text); margin:4px 0 0 }
+.cr-review .cr-sources { display:grid; grid-template-columns:minmax(72px,auto) minmax(0,1fr); gap:5px 10px; margin:16px 0 }
+.cr-sources dt { color:var(--rp-muted) }
+.cr-sources dd { margin:0; font:14px/1.55 var(--mono) }
+.cr-review table { width:100%; min-width:0; border-collapse:collapse; table-layout:fixed; text-align:left; font-size:14px }
+.cr-review caption { color:var(--rp-muted); text-align:left; margin:0 0 7px; font-size:13px }
+.cr-review table :is(th,td) { padding:9px; border-bottom:1px solid var(--rp-line); white-space:normal; text-align:left; overflow-wrap:anywhere }
+.cr-review table thead th { background:var(--rp-canvas); color:var(--rp-text) }
+.cr-review td { font-family:var(--mono) }
+.cr-review .cr-changed { background:var(--rp-sand); color:var(--rp-warn); font-weight:700 }
+.cr-editor { border:1px solid var(--rp-line); border-radius:12px; padding:16px; margin-top:20px }
+.cr-editor label { display:flex; align-items:center; gap:6px; flex-wrap:wrap; cursor:pointer }
+.cr-editor input { width:17px; height:17px }
+.cr-review summary { cursor:pointer; font-weight:600; color:var(--rp-accent); padding:8px 0 }
+.cr-review details { margin-top:9px }
+.cr-review textarea { width:100%; min-height:280px; resize:vertical; font:13px/1.5 var(--mono); background:var(--rp-canvas);
+  padding:12px; border:1px solid var(--rp-edge); border-radius:7px; margin-bottom:10px }
+@container (max-width:800px) {
+  .cr-grid { grid-template-columns:minmax(0,1fr); gap:14px }
+  .cr-grid aside { flex-direction:row; max-height:none }
+  .cr-grid aside button { max-width:200px }
+}
+@container (max-width:520px) {
+  .cr-switch button { font-size:14px; padding:9px 5px; flex:1 1 48% }
+  .cr-toolbar button { flex:1 1 45%; padding-inline:6px }
+  .cr-outcome { grid-template-columns:1fr 1fr; row-gap:10px }
+  .cr-outcome > div:nth-child(3) { padding:0; grid-column:1/-1; border:none }
+  .cr-outcome strong { font-size:16px }
+  .cr-review table :is(th,td) { padding:7px 4px; font-size:13px }
+  .cr-editor, .cr-intro { padding:12px }
+}

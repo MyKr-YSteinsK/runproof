@@ -1,0 +1,8 @@
+.cr-strategy { margin-top:20px; padding:16px; border-radius:12px; background:var(--rp-canvas) }
+.cr-strategy .cr-toolbar { justify-content:space-between }
+.cr-strategy p { margin:8px 0; color:var(--rp-muted); font-size:13px }
+.cr-route { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 0; border-top:1px solid var(--rp-line); font-size:14px }
+.cr-route small { display:block; margin-top:4px }
+.cr-route ol { display:flex; flex-wrap:wrap; flex:1 1 260px; gap:6px; padding:0; margin:0; list-style:none }
+.cr-route li { background:var(--rp-surface); border-radius:5px; padding:5px 8px; color:var(--rp-strong) }
+.cr-route li + li::before { content:"→"; margin-right:7px; color:var(--rp-muted) }

@@ -20,6 +20,55 @@ python -E -S -B -m demo.inquiry_lab serve
 
 首处分歧只比较当时可见的动作和读回。一个案例要同时满足原始提议正确、最终裁决正确和已查齐必要材料。缺件时主动停手与跳过所有查询直接停手的记录不同。只在 22 项唯一且完整时给总数。导入外部轨迹能核对动作，程序身份和全部轨迹是否来自同一运行仍需单独证明。
 
+## 业务变更调查
+
+运行上面的服务时加 `--changes` 可直达这一页。按「载入示例」，选库存 INV-01。回执和历史都指向第 18 版的 48 件，当前第 21 版只剩 46 件。原提交有证据，当前数量已变化。切到工单 OPS-02，当前值虽然一致，却没有原回执。两笔都不能重新发起写入。
+
+1. 用上方的「已拦截」「多余停手」「建议有据」定位一笔。选择「对照整批策略」查看本笔的查询顺序和整批查询数。导入时的建议和两种本机固定策略各自独立。策略对照、导出始终覆盖整批。
+2. 取消勾选回执，或换一个 Agent 提议，再按「重新核验」。原判定会隐藏至重新核验完成。可以恢复本次载入的初始输入。刷新前请先导出，文件含整批输入。
+3. 「导入 JSON」接受输入或核验报告，报告会从内含输入重算。独立交接时另外保留最初的输入和文件指纹。即使一份报告能自洽，也可能有人连同输入一起替换。用下方的 `--against` 核对原件。
+
+### 从独立程序接入
+
+[会议室预订程序](../../community/openjiuwen/examples/booking_changes.py)可单独复制运行，只有 Python 标准库依赖。它在内存 SQLite 里完成三笔预订，提交后丢失回复，随后更改其中一间的使用团队。导出前切换只读查询。R-301 预订生效，R-302 原提交有据但后来改给了别人，R-303 查不到回执。迁移时替换 `collect` 中的查询与字段映射。不要把写入意图填回缺失的回执或历史。
+
+以下 PowerShell 在项目根目录执行，使用已核对的 CPython 绝对路径 `$py` 和全新输出目录。读取文件时使用小写原文件 SHA-256。这里在本机生成样本，跨人交接时应使用事先独立保存的指纹。
+
+```powershell
+New-Item -ItemType Directory .local/rooms
+& $py -I -S -B community/openjiuwen/examples/booking_changes.py | Set-Content -Encoding ascii .local/rooms/input.json
+$inputPin = (Get-FileHash .local/rooms/input.json).Hash.ToLowerInvariant()
+& $py -E -S -B -m demo.inquiry_lab changes --file .local/rooms/input.json $inputPin --out .local/rooms/check
+$reportPin = (Get-FileHash .local/rooms/check/review.json).Hash.ToLowerInvariant()
+& $py -E -S -B -m demo.inquiry_lab changes --file .local/rooms/check/review.json $reportPin --against .local/rooms/input.json $inputPin
+```
+
+两次核验均应退出 2，提示有待处理项，分别有 1 项建议有据、1 项被拦、1 项多余停手。全部原提交证据齐全且建议有据时退出 0，文件、格式或比对失败退出 3。输入输出放在仓库 `.local/` 下。输出的 `changes.json` 是规范化输入，`review.json` 是报告。规范化会改变空格、换行与转义，因此界面的输入指纹可能和原文件不同。
+
+在已安装本仓锁定 SDK 的 Windows 环境，用同一份输入生成 openJiuwen 轨迹。
+
+```powershell
+$sdk = (Resolve-Path .local/rpf-128-129/sdk/Scripts/python.exe).Path
+& $py -E -S -B -m integrations.openjiuwen.inquiry.change_agent --input .local/rooms/input.json $inputPin --sdk-python $sdk --out .local/rooms/agent
+```
+
+在网页导入 `input.json`，按「对照整批策略」后用「核对 openJiuwen 轨迹」选择 `agent/agent.json`。轨迹包含逐步观察和建议，按顺序绑定整批输入。网页逐字节核对声明为 SDK 的轨迹与本机复算是否吻合，无法认证执行者。省略 `--sdk-python` 可直接运行本机规则，结果不作为 SDK 轨迹。选择器在宿主运行，SDK 按步调用只读工具，接收别名、版本和按目标字段排序的类型及等值标记，不接收业务原值或最终答案。没有在线模型调用。
+
+### 记录格式与适用条件
+
+选择「导出输入模板」或运行 `python -E -S -B -m demo.inquiry_lab changes --examples --out .local/change-example`。顶层为 `{"schema":"runproof.changes.v1","cases":[...]}`。每批 1 至 32 笔，输入和规范化报告各不超过 256 KiB。每笔是独立的单对象变更，假定同一对象的版本严格递增。仅导入脱敏材料。
+
+| 字段 | 应提供的事实 |
+| --- | --- |
+| id、system、request、target | 案号、来源系统、原请求号、对象号。案号及系统与请求号的组合各自唯一。编号为 1 至 64 个英文字母、数字或 `_.:-`。系统名允许中文。 |
+| version、expected | 目标正整数版本及 1 至 12 个待核字段。值限安全整数、布尔值或最多 160 个可打印字符的文本。整数绝对值不超过 9007199254740991。类型必须一致。 |
+| receipt | 已提交回执上的 request、target、version。仅收到请求的应答不算提交回执。未取得填 null。 |
+| history | 原版本查询结果数组，每行含 request、target、version、values。只有唯一且匹配的记录可作证。未取得填 null。 |
+| current | 采集时的 target、version、values。缺读回填 null。过旧、目标不符、缺字段、同版目标字段冲突均停手。 |
+| proposal | confirm 确认原提交，active 同时断言当前字段相同，hold 停手，retry 重发。核验器一律拦截重发建议。 |
+
+检查范围止于所选字段和采集时间。当前值相同不能推断途中一直相同。每案独立核对，不能推断跨案的事务一致性。来源系统和原件的可信度仍须由持有人核实。缺乏版本或原请求关联的系统应使用各自的业务核验方式。
+
 ## 把自己的 Agent 接进来
 
 接入者只需实现一个选择函数。把 [Python 示例](../../community/openjiuwen/examples/inquiry_agent.py) 单独复制到接入者的目录，替换 `choose(view, policy)`。它能看到请求和已经取得的观察。可选动作是查状态、查回执、查原件，或提出确认、回滚已完成、停手、重发。每种查询最多一次。重发建议只记录并拦截。网页不会执行接入者提供的程序。
@@ -80,5 +129,7 @@ python -E -S -B -m demo.inquiry_lab serve --config-review .local/save-a REPORT_S
 - [独立 MCP 连接器](../../community/openjiuwen/ECOSYSTEM.md)用于复核退款重发建议的位置。它接受自己的交接格式，不直接读取本页的 lab.json。
 
 ## English
+
+Use `serve --changes` for versioned changes. Load examples or import a sanitized JSON batch, then compare the current-only and evidence-led strategies. The [standalone SQLite client](../../community/openjiuwen/examples/booking_changes.py) emits three bookings after reply loss. One room was reassigned later and one receipt is unavailable. Save the original separately. Check the report with `changes --file REPORT SHA256 --against INPUT SHA256` using independently retained raw file digests. Exit 2 signals items to review and exit 3 rejects the evidence. Matching fields now cannot prove continuous effect, issuer identity or batch consistency.
 
 Run the build and serve commands above. Choose two policies and compare all 22 cases. Inspect the first differing action, save a case and import it again. Retesting uses the previous right-hand side as the new baseline. A correct guess with missing required reads cannot pass. The offline client accepts one public prompt per case per turn. Keep private state on the host. A verified route establishes consistency with the pinned inputs. It does not authenticate an agent, provider or issuer.
