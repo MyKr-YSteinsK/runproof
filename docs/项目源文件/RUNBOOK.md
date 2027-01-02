@@ -1,5 +1,7 @@
 # RunProof 运行与恢复
 
+**整簿交班**。在保存进度的订单台下载交班文件，另存交班码。接班人可用同一工作清单核对变化，或直接用 `desk-queue-check` 核验文件。退出 2 表示文件已核对但还有待办。仅从原工单簿继续操作。[命令和边界](../project/REFUND_DESK.md#整簿交班与变化对照)
+
 **按订单查退款**，首次运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders`。选「微信支付、紧急」预览并核对 7 笔本机合成订单。响应不明先只读核对进度，重开后手动继续。点「待跟进」看跨批次遗留事项。清空筛选后搜 `转人工 超过5000元`。[全簿和待办](../project/REFUND_DESK.md#查看全簿和待办) · [批量核对与恢复](../project/REFUND_DESK.md#一次查一组订单)
 
 **处理退款工单**，按[工作台说明](../project/REFUND_DESK.md#退款工单与交班)用 `desk --new` 新建三笔合成退款。同一进程内可切换工单续查。结束前逐笔保留交接。

@@ -325,6 +325,13 @@ class DeskChecks:
             data = dict(op=op, index=index, expect=board.pin, revision=board.worklist.revision, turns=turns)
             return board.command({**data, **edits})["worklist"]["batch"]
 
+        def queue(board, previous=""):
+            before = board.worklist.state.read_bytes()
+            result = board.command(dict(op="queue", previous=previous, expect=board.pin,
+                                        revision=board.worklist.revision))
+            self.assertEqual(board.worklist.state.read_bytes(), before)
+            return result
+
         def begin_batch(board):
             old = board.snapshot()["cases"]
             self.assertEqual(len(old), 1)
@@ -339,6 +346,9 @@ class DeskChecks:
             first = step(board, 0)
             self.assertEqual(first["reports"][0]["decision"], "rolled_back")
             saved["batch"] = first
+            saved["old"] = queue(board)
+            with self.assertRaisesRegex(host.server.Rejected, "STALE_RECORD"):
+                board.command(dict(op="queue", previous="", expect=board.pin, revision=1))
             with self.assertRaisesRegex(host.server.Rejected, "BATCH_PENDING"):
                 board.command(dict(op="begin", start="both", turn=3, expect=board.pin))
             with self.assertRaisesRegex(host.server.Rejected, "BATCH_CHANGED"):
@@ -372,6 +382,17 @@ class DeskChecks:
             self.assertEqual(last[-1]["decision"], "hold")
             self.assertTrue(last[-1]["needs_ticket"])
             self.assertFalse(last[-1]["needs_events"])
+            old = saved["old"]
+            anchor = f"{old['count']}:{old['sha256']}"
+            self.assertEqual(queue(board, "2:" + "0" * 64), {"error": "QUEUE_HISTORY"})
+            self.assertEqual([r["change"] for r in queue(board, anchor)["changes"]],
+                             ["unchanged", "entered", "entered"])
+            board.command(dict(op="resume", turn=1, pin=last[0]["pin"], expect=board.pin))
+            board.command(dict(op="deliver", item=1, expect=board.pin))
+            saved["new"] = queue(board)
+            saved["diff"] = queue(board, anchor)
+            self.assertEqual([r["change"] for r in saved["diff"]["changes"]], ["left", "entered", "entered"])
+            self.assertEqual([r["turn"] for r in saved["new"]["queue"]["items"]], [3, 240])
 
         batch_dir = folder.parent / "batch"
         resume = start(["desk", "--orders", "--save-worklist", str(batch_dir)], begin_batch)
@@ -384,6 +405,35 @@ class DeskChecks:
         self.assertEqual(walk.call(self, 3, *resume)["reason"], "BATCH_RECORD")
         state.write_bytes(original_bytes)
         self.assertEqual(start(resume, complete_batch), resume)
+        paths = {}
+        for key in ("old", "new"):
+            path = folder.parent / (key + ".json")
+            path.write_bytes(saved[key]["content"].encode())
+            paths[key] = (path, saved[key]["sha256"])
+        checked = walk.call(self, 2, "desk-queue-check", *paths["new"], "--previous", *paths["old"])
+        self.assertEqual(checked["changes"], saved["diff"]["changes"])
+        self.assertEqual(checked["sdk_calls_this_command"], 0)
+        self.assertEqual(checked["new_refund_attempts"], 0)
+        self.assertEqual(walk.call(self, 3, "desk-queue-check", *paths["old"], "--previous",
+                                   *paths["new"])["reason"], "QUEUE_HISTORY")
+        path, pin = paths["new"]
+        data = host.strict(path.read_bytes())
+        data["queue"]["items"].pop()
+        path.write_bytes(canonical(data))
+        self.assertEqual(walk.call(self, 3, "desk-queue-check", path, pin)["reason"], "WRONG_TRANSFER")
+        self.assertEqual(walk.call(self, 3, "desk-queue-check", path, digest(data))["reason"], "QUEUE_SUMMARY")
+        data["records"][-1]["refund_attempts"] = 1
+        path.write_bytes(canonical(data))
+        self.assertEqual(walk.call(self, 3, "desk-queue-check", path, digest(data))["reason"], "DESK_MISMATCH")
+        pristine = host.strict(paths["old"][0].read_bytes())
+        from demo import refund_order_handover
+        case = host.orders.Orders(pristine["case"])
+        clear = refund_order_handover.packet(pristine["case"], [desk.begin(case, 2, "both")])
+        path.write_bytes(canonical(clear))
+        empty = walk.call(self, 0, "desk-queue-check", path, digest(clear))
+        self.assertEqual(empty["queue"]["items"], [])
+        self.assertEqual(walk.call(self, 3, "desk-queue-check", *paths["old"], "--previous",
+                                   path, digest(clear))["reason"], "QUEUE_HISTORY")
 
     def test_desk_repeat_delivery_and_old_tab_do_not_change_saved_files(self):
         board = self.desk_board()

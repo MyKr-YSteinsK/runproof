@@ -32,6 +32,23 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local
 
 「未查明」包含待调查、待补件和转人工。查询顾客是否到账时，系统提示另查。若出现「改查未查明订单」，点它才会改用内部调查进度筛选。搜索不会发起调查，批量核对仍要预览并确认。
 
+### 整簿交班与变化对照
+
+1. 在保存进度的订单台展开「整簿交班与变化对照」。待办按申请额降序，同额按订单位置排列。点订单可回看本单。尚在执行的批次要先完成或结束，才能切换工单。
+2. 点「下载整簿交班文件」，确认文件已落盘。另存交班码，格式是保存位置数、冒号和文件 SHA-256。通过另一条可信渠道交给接班人。**文件包含所有 240 笔合成订单原件和已保存的调查历史**，即使筛选结果只有一笔。只给可信复核人。若只需当前调查，用单笔完整交接。
+3. 有人补件或重查后，在同一工单簿粘贴旧交班码，点「核对交班后变化」。同一页第一次导出的码会留在输入框，再次下载后可粘贴其他交班码。系统从当前历史重建先前的文件并核对指纹。不匹配时停止对照。单纯切换和重新打开不会产生新的保存位置。
+4. 看新增待办、待办有变化、离开待办和其他记录更新。即使总额和笔数没变，也要检查变化项。比如从「补交事件文件」变成「已停止，人工核对事件文件」，应交人工核对。离开待办仅表示最新调查不再符合待办条件，不能证明顾客收到钱或授权再次退款。
+
+**独立核验**。在可信源码下把下载文件放进 `.local`，运行页面给出的核验命令。也可以用下面的命令比较两份文件。用实际文件名替换示例，把两个 SHA256 参数分别换成两次交班码中冒号后的 64 位摘要。新文件放在前，旧文件跟在 `--previous` 后。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-queue-check .local/new.json NEW_SHA256 --previous .local/old.json OLD_SHA256
+```
+
+省略 `--previous` 和后两个参数可单独核验新文件。加 `--json` 可读每笔指纹和变化详情。退出 0 表示核验通过且没有待办，2 表示通过但仍有待办，3 表示无法核验。请以核验结果为准。无需原工作目录、服务、SDK 或模型。核验器逐个复算保存位置，重建整张待办表，并检查旧文件能否由新文件开头的同一段记录完整重建。
+
+文件用于核验和交班，不能代替原工单簿恢复执行，未完成批次的余单仍在原工作台。交班码能比对内容，无法独立证明发送人身份、原始历史是否完整或外部是否还有更新。
+
 ### 一次查一组订单
 
 1. 在新订单簿选「微信支付」和「紧急」。展开「批量核对筛选结果」，确认 7 个订单号和合计 37,661.02 元。系统按当前排序从第一页起跨页选最多 12 笔，受本次剩余轮数与可保存位置限制。已有进度的一律跳过，含首次打开时已接手的第 1 笔。没有可选订单时入口收起。
@@ -373,6 +390,10 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 应读到 `DESK_PATHS_CHECKED`。三格共 267 种结尾，六格共 2,550 种。检查会核对每一次追问、读账、处置、人工待办和错误重试的拦截。详见[同一笔换交件](STAGE_CLOSEOUT.md#同一笔换交件)。这些路径重复使用同一批合成案，不能据此估计事故概率。
 
 ## English
+
+**Shift handover and changes** downloads the full synthetic order book and all saved investigations, independent of filters. Share only with a trusted reviewer. Keep the shift code separately. Paste an earlier code into the same worklist to see changed follow-ups, including changes that leave the count and amount unchanged. The file is for review. Continue unfinished work in the original desk.
+
+Place the files under `.local` in a trusted source tree. Use the copied check command or run `python -E -S -B -X utf8 -m demo.refund_walk desk-queue-check .local/new.json NEW_SHA256 --previous .local/old.json OLD_SHA256 --en` with the actual names and the digest after each code’s colon. Omit the previous pair to check one file. The checker replays the saved history and requires the earlier file to match the corresponding prefix. Exit 0 means checked with no follow-up, 2 checked with work remaining, 3 failed verification. A match cannot prove authorship, freshness, customer receipt or permission to retry.
 
 **All orders** counts the latest position per order across batches. **Follow-up** lists waiting, escalated and flagged cases once each, including a posted refund with a mismatch. Select a category to replace the filters. Use **Clear filters** before entering a new query. Try `WeChat Pay Escalate over 5000`, `Follow-up >=128.80` or `Unresolved under 100`. Unresolved covers open, waiting and escalated orders. Amounts refer to requests. Search applies locally and cannot establish customer receipt. The last batch retains its own historical summary.
 

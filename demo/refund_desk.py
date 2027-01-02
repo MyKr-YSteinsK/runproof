@@ -27,6 +27,13 @@ def request_option(parser):
 
 def arguments(modes):
     retest.arguments(modes)
+    queue = modes.add_parser("desk-queue-check", allow_abbrev=False,
+                             help="verify all saved order positions and optionally compare an earlier shift")
+    refund_case.display_options(queue)
+    queue.add_argument("file", metavar="FILE")
+    queue.add_argument("pin", metavar="SHA256")
+    queue.add_argument("--previous", nargs=2, action=io.Once, metavar=("FILE", "SHA256"),
+                       help="earlier queue file and its separately held digest")
     serve = modes.add_parser("desk", allow_abbrev=False, help="investigate as each original arrives on localhost")
     prep = modes.add_parser("desk-prepare", allow_abbrev=False,
                             help="save a checked handoff at the first question without starting a server")
@@ -186,6 +193,7 @@ class Board:
             cue["batch_size"] = orders.BATCH
             if self.worklist:
                 cue["batch_limit"] = refund_worklist.BATCH_LIMIT
+                cue["queue_positions"] = len(self.worklist.records)
         if self.worklist:
             cue["worklist"] = self.worklist.view(route["turn"])
         if self.ordinary():
@@ -335,6 +343,14 @@ class Board:
             self.check()
             return self.snapshot()
         op = data.get("op")
+        if op == "queue":
+            from demo import refund_order_handover
+            accept(self.orders and self.worklist and self.ordinary(), "WORKLIST_MODE")
+            accept(set(data) == {"op", "expect", "revision", "previous"}
+                   and isinstance(data["previous"], str) and type(data["revision"]) is int)
+            accept(data["expect"] == self.action_pin() and data["revision"] == self.worklist.revision,
+                   "STALE_RECORD")
+            return refund_order_handover.export(self, data["previous"])
         accept(op in ("begin", "resume", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
                       "one", "range", "intake", "register", "retest", "batch", "cancel_batch"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
@@ -675,6 +691,10 @@ def save_opening(board, opening, progress):
 
 def execute(args, progress, checkpoints):
     preparing = args.command == "desk-prepare"
+    if args.command == "desk-queue-check":
+        from demo import refund_order_handover
+        progress["stage"] = "queue"
+        return refund_order_handover.run(args)
     if args.command == "desk-study":
         from demo import refund_desk_study
         return refund_desk_study.run(args, progress)

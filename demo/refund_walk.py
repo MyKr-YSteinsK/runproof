@@ -551,7 +551,7 @@ def main(argv=None):
         return refund_desk_coach.main(args)
     if args.command == "desk-bench":
         return refund_desk_bench.main(args)
-    if args.command in ("desk", "desk-prepare", "desk-check", "desk-send", "desk-study", "desk-retest"):
+    if args.command in ("desk", "desk-prepare", "desk-check", "desk-send", "desk-queue-check", "desk-study", "desk-retest"):
         return refund_desk.main(args)
     progress = {"stage": "input"}
     try:

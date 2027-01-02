@@ -16,6 +16,8 @@ Filter by **WeChat Pay** and **Urgent**. Expand **Review filtered orders**, chec
 
 Select **Follow-up** to see open tasks across batches, including posted refunds with mismatched evidence. Clear the filters and type `WeChat Pay Escalate over 5000` to find large escalations. This local search checks requested amounts. A ledger entry alone cannot establish that the customer received the money.
 
+Open **Shift handover and changes** to download the entire order book and saved history. Keep the shift code separately. Paste it into the same worklist later to see which orders changed, or [verify the files offline](docs/project/REFUND_DESK.md#english).
+
 Match the request reference before supplying an original. Switch between requests in the same desk and resume the saved step without repeating a tool call. Copy the handover summary for internal coordination. Send the complete handoff and separate digest for independent verification.
 
 **Working across shifts?** Add `--save-worklist .local/refunds` once when opening a regular desk. Expand **Case history** and choose **Copy reopen command** before closing. The saved command checks the original and each record, then returns to the last active case. [Storage and recovery limits](docs/project/REFUND_DESK.md#english)

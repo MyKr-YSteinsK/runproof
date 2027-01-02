@@ -1,5 +1,6 @@
 import { showClues } from "./clues.js";
 import { ordersPanel, orderText } from "./orders.js";
+import { mountQueue, receiveQueue } from "./order-handover.js";
 import { createRetest } from "./retest.js";
 import { bindWriter, checkedCustomer, showIntake } from "./intake.js";
 const el = id => document.getElementById(id);
@@ -645,6 +646,7 @@ function toggle() {
     }
   }
   if (el("orderSearch")) el("orderSearch").disabled = pending || stopped || unconfirmed;
+  if (el("queueBaseline")) el("queueBaseline").disabled = pending || stopped || unconfirmed;
   const batch = saved?.worklist?.batch;
   if (batch && !batch.cancelled && batch.reports.length < batch.turns.length) {
     for (const item of document.querySelectorAll("#repeat,#switch,#begin,#handover button,[data-case]"))
@@ -826,6 +828,7 @@ function worklist() {
     t("本次会话 · 切换保留进度","Session · Progress saved on switch"),"small");
   if (saved.orders) {
     ordersPanel(panel,saved,doc.route.turn,{add,t,money,send,investigate,runner});
+    if (saved.worklist && !runner) mountQueue(panel,saved,doc.route.turn,{add,t,money,send,copyable,deskCommand});
     if (saved.worklist) savedHistory(panel,saved.worklist);
     return;
   }
@@ -939,6 +942,7 @@ async function consume(response, command) {
 }
 function showProgress(op) {
   const message = op === "sync" ? t("正在只读核对进度", "Reading the saved record")
+    : op === "queue" ? t("正在核对整簿交班记录","Checking saved shift records")
     : op === "retest" ? t("正在复测这份调查", "Replaying this investigation")
     : op === "handoff" ? t("正在复核交接文件", "Checking the handoff")
     : op === "stop" ? t("正在关闭本机调查台", "Closing the local desk")
@@ -957,7 +961,7 @@ function showProgress(op) {
 async function send(command) {
   if (pending || stopped || (unconfirmed && command.op !== "sync")) return;
   pending = true;
-  if (saved && !["stop","sync","retest"].includes(command.op)) {
+  if (saved && !["stop","sync","retest","queue"].includes(command.op)) {
     exported = null;
     handoffPanel();
   }
@@ -973,7 +977,7 @@ async function send(command) {
     }
     const expect = saved?.archive?.action_pin ?? saved?.pin;
     sent = true;
-    change = !["sync", "handoff", "retest"].includes(command.op);
+    change = !["sync", "handoff", "retest", "queue"].includes(command.op);
     let data = await call(command.op === "sync" ? command : {...command, expect});
     const wrongCustomer = data?.wrongCustomer === true;
     const conflict = data === null || wrongCustomer;
@@ -981,6 +985,11 @@ async function send(command) {
       change = false;
       retest.reset();
       data = await call({op:"sync"});
+    } else if (command.op === "queue") {
+      await receiveQueue(data,saved,command.previous,verifyBytes,downloadFile);
+      worklist();
+      el(command.previous ? "queueChanges" : "queueCode").scrollIntoView({block:"nearest"});
+      return;
     } else if (command.op === "retest") {
       await retest.receive(data, command);
       handoffPanel();
