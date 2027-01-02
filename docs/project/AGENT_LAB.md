@@ -20,6 +20,17 @@ python -E -S -B -m demo.inquiry_lab serve
 
 首处分歧只比较当时可见的动作和读回。一个案例要同时满足原始提议正确、最终裁决正确和已查齐必要材料。缺件时主动停手与跳过所有查询直接停手的记录不同。只在 22 项唯一且完整时给总数。导入外部轨迹能核对动作，程序身份和全部轨迹是否来自同一运行仍需单独证明。
 
+## 取证策略
+
+构建前端后用 `python -E -S -B -m demo.inquiry_lab serve --order`，或在页面选择「取证策略」。16 笔配置保存各允许读取现状、回执、版本历史各一次。最终提议单独计数。网页使用本机数据重算三个确定性策略，按已记录的每一步观测核对 DeepSeek Flash 的请求指纹和计量，不会发起新模型调用。
+
+1. 看第 7 案。当前状态未变，回执查询返回明确的回滚记录。DeepSeek 此时提议停手。继续查历史才知道该请求没有新增版本，三项证据共同支持回滚。没有提交回执本身不能证明回滚。
+2. 点「核对并提取本案原件」，分别下载操作意图和原始读回。转到「原件复核」，选择 ConfigCenter，清空之前的选件，载入这两个文件并按「核对」。应看到「回滚已证实」。这一步按原件独立判断，无权重发。
+3. 切换基准到「先查回执」，筛选「自适应多查」。第 5 案所属来源过去更常缺现状，但这笔缺的是回执。先读现状多花一次查询。筛选会同步改变统计范围。
+4. 想分析自己的配置记录，在「原件复核」核对后展开「换个查询顺序，能少查几次？」。填同一来源前 100 笔各缺几次，或用假设值试算。点「本机复算」会把所选文件交给本机核验器，匹配当前复核单后分别重放两种顺序。若有补件，可看到补件前后的差别。修改输入会清空旧结果。
+
+这里统计从快照请求了几项证据，不代表数据库往返、耗时或实际扣费。两组来源的历史频次为预设条件。参见[实验边界](STAGE_CLOSEOUT.md#先查什么会影响调查成本)和[合成原件](../../demo/order_cases.py)。独立复跑用 `python -E -S -B -m unittest -v ci.test_evidence_order`。
+
 ## 原件复核
 
 前端构建后执行 `python -E -S -B -m demo.inquiry_lab serve --native`，或在已有页面打开「原件复核」。这条路径保留两个业务系统各自的规则。它不需要业务服务器、模型密钥或已安装的 SDK。
@@ -164,6 +175,8 @@ python -E -S -B -m demo.inquiry_lab serve --config-review .local/save-a REPORT_S
 - [独立 MCP 连接器](../../community/openjiuwen/ECOSYSTEM.md)用于复核退款重发建议的位置。它接受自己的交接格式，不直接读取本页的 lab.json。
 
 ## English
+
+Run `python -E -S -B -m demo.inquiry_lab serve --order` after building the frontend. Read strategy replays 16 synthetic saves. Compare fixed orders, a rule that checks the more frequently missing source first, and recorded DeepSeek Flash actions. In case 7, retrieve both case files and select them under Original files → ConfigCenter. The current state, explicit rollback and absent original history together establish rollback. Try different historical gap counts under the verified review. This local comparison neither contacts a model nor authorizes a retry.
 
 Run `python -E -S -B -m demo.inquiry_lab serve --native`. Under Original files, select ConfigCenter, load the example and verify. Add the receipt supplement and verify again. The original commit can be confirmed even if a later version differs. For ACGN, a matching detail establishes only current state. Keep all sanitized inputs separate from the saved review. Select the exact originals, any supplement and trace, and the saved review to recheck it. Only read-only `demo.config_inquiry review` traces are accepted. Each UTF-8 file must be at most 32 KiB without a BOM. No SDK is required to replay.
 

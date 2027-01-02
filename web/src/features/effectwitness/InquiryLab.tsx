@@ -4,6 +4,7 @@ import { useI18n } from "../../i18n";
 import BusinessProbe from "./BusinessProbe";
 import ChangeReview from "./ChangeReview";
 import NativeReview from "./NativeReview";
+import EvidenceOrder from "./EvidenceOrder";
 import { compare, importBody, policies, reportFile, type Lab, type Pair, type Policy, type Route } from "./inquiryLabApi";
 import "./inquiryLab.css";
 
@@ -167,7 +168,7 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
   const { t, select } = labels(zh);
   const [mode, setMode] = useState(() => {
     const view = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode");
-    return view === "changes" || view === "native" ? view : "compare";
+    return view === "changes" || view === "native" || view === "order" ? view : "compare";
   });
   const [left, setLeft] = useState<Policy>("script");
   const [right, setRight] = useState<Policy>("adaptive");
@@ -213,8 +214,11 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
         <button aria-pressed={mode === "compare"} onClick={() => setMode("compare")}><Icon name="compare" />{t("22 案对照", "Compare 22 cases")}</button>
         <button aria-pressed={mode === "changes"} onClick={() => setMode("changes")}><Icon name="database" />{t("业务变更调查", "Change review")}</button>
         <button aria-pressed={mode === "native"} onClick={() => setMode("native")}><Icon name="file" />{t("原件复核", "Original files")}</button>
+        <button aria-pressed={mode === "order"} onClick={() => setMode("order")}><Icon name="branch" />{t("取证策略", "Read strategy")}</button>
       </div>
-      <p>{mode === "native" ? t("用原始 JSON 核对一次操作，或带上旧复核单重新验证。只选脱敏文件，核对时仅发往本机服务。",
+      <p>{mode === "order" ? t("配置保存超时，先查哪份证据？每案最多查三次。合成案例只作离线对照，模型记录仅回放，不写入业务系统。",
+        "Which evidence should you read first after a save timeout? Up to three reads per case. Synthetic cases and recorded model runs only. No live calls or writes.")
+        : mode === "native" ? t("用原始 JSON 核对一次操作，或带上旧复核单重新验证。只选脱敏文件，核对时仅发往本机服务。",
         "Verify one operation from its original JSON files or reopen a saved review. Use sanitized files only. Checks send data to the local service.")
         : mode === "changes" ? t("导入 Agent 的写入目标与证据，分别核实原提交和当前字段。仅在本机复核，不会写入业务系统。",
         "Check the original commit and the current values separately using supplied evidence. Local review only, no business writes.")
@@ -257,5 +261,6 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
     </fieldset>
     <div hidden={mode !== "changes"}><ChangeReview zh={zh} /></div>
     <div hidden={mode !== "native"}><NativeReview zh={zh} /></div>
+    <div hidden={mode !== "order"}><EvidenceOrder active={mode === "order"} zh={zh} /></div>
   </div>;
 }

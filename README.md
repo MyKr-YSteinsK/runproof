@@ -21,6 +21,8 @@ python -E -S -B -m demo.inquiry_lab serve
 
 [Connect an Agent, check ConfigCenter evidence or inspect an ACGN subject](docs/project/AGENT_LAB.md#english). The browser uses local records and isolated fixtures. No online model or external business service is required.
 
+**Why did the model stop early?** Open [Read strategy](docs/project/AGENT_LAB.md#english). In case 7, DeepSeek stopped after two reads. Save the intent and readback, then verify both in Original files to see how the history check establishes rollback.
+
 **Bring your own records.** Open Change review and load the examples. Inventory case INV-01 recorded 48 units at revision 18 and 46 at revision 21. Compare both investigation paths to see what each can establish. [Export a batch from a standalone booking service](community/openjiuwen/examples/booking_changes.py) or adapt its read-only queries to your versioned objects.
 
 **Have ConfigCenter or ACGN files?** Open Original files with sanitized JSON. Try the missing-receipt example, add the later snapshot and compare the two findings. [Recheck a saved review with the same originals and optional Agent trace](docs/project/AGENT_LAB.md#english).

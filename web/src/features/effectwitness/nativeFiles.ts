@@ -11,6 +11,14 @@ export const roles: Role[] = ["intent", "readback", "supplement", "trace", "repo
 const size = 32768;
 const encoder = new TextEncoder();
 
+export function download(name: string, raw: string) {
+  const link = document.createElement("a");
+  link.download = name;
+  link.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 function requireValid(ok: unknown, error = "INVALID"): asserts ok {
   if (!ok) throw Error(error);
 }

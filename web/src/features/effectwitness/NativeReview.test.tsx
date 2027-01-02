@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { sha256Hex } from "../../app/browserChecks";
 import NativeReview, { Finding } from "./NativeReview";
+import { previewOrder } from "./OrderPreview";
 import {
   original, ready, reviewRequest, sampleFiles, selected, selectFile, validateReview, type Review, type Slots,
 } from "./nativeFiles";
@@ -29,6 +30,34 @@ function report(slots: Slots, reviews: Review[], native = "config") {
 }
 
 describe("native source files", () => {
+  it("binds a read-order preview to the visible review, input bytes, prior and number of captures", async () => {
+    const intent = await original(file('{"key":1}'));
+    const readback = await original(file('{"key":2}\r\n'));
+    const sha = "e".repeat(64);
+    const route = { current:["current", "receipt"], receipt:["receipt"] };
+    const result = { schema:"runproof.evidence-order.v1", first:"receipt", review_sha256:sha, rows:[route],
+      prior:{ n:100, current:2, receipt:9 } };
+    vi.stubGlobal("window", { location:{ hostname:"127.0.0.1" } });
+    vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+      expect(url).toBe("/api/inquiry-lab");
+      if (!opts.method) return Response.json({ schema:"runproof-lab/v1" });
+      const body = String(opts.body);
+      expect(JSON.parse(body).order.files.readback).toBe(readback.raw);
+      expect(body).not.toContain("clipboard-private");
+      return Response.json(result, { headers:{ "X-Request-Sha256":await sha256Hex(bytes(body)) } });
+    });
+    const preview = () => previewOrder({ intent, readback }, sha, 2, 9, new AbortController().signal);
+    await expect(preview()).resolves.toEqual({ first:"receipt", rows:[route] });
+    result.rows.push(route);
+    await expect(preview()).rejects.toThrow("INVALID");
+    result.rows.pop();
+    result.prior.receipt++;
+    await expect(preview()).rejects.toThrow("INVALID");
+    result.prior.receipt--;
+    result.review_sha256 = "0".repeat(64);
+    await expect(preview()).rejects.toThrow("INVALID");
+  });
+
   it("renders no disclosures or requests before an explicit check", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

@@ -21,6 +21,8 @@ python -E -S -B -m demo.inquiry_lab serve
 
 点「对照 22 案」，查看配置 12 中的版本冲突。再试[接入自己的 Agent、重查 ConfigCenter 保存，或核对 ACGN 观看记录](docs/project/AGENT_LAB.md)。网页使用本机隔离事务、合成案例或已有记录，无需在线模型和外部业务服务。
 
+**模型为什么停早了？** 打开[取证策略](docs/project/AGENT_LAB.md#取证策略)，第 7 案里 DeepSeek 查了两次就停手。下载这笔保存的意图与读回，换到「原件复核」核对。多查的那一步能证实回滚。
+
 **有自己的业务记录？** 打开「业务变更调查」，载入示例，选择库存 INV-01。第 18 版写入 48 件，第 21 版剩 46 件。点「对照整批策略」，看两条查询路径如何判断原提交。可以[从自己的服务导出脱敏记录](docs/project/AGENT_LAB.md#业务变更调查)。
 
 **已有 ConfigCenter 或 ACGN 文件？** 点「原件复核」，直接选择脱敏 JSON。也可以从配置示例开始，先核对缺回执时的判断，再补入示例回执，看原提交和现状如何变化。[原件、Agent 轨迹与复核单](docs/project/AGENT_LAB.md#原件复核)

@@ -1,0 +1,56 @@
+.eo { margin:18px 0; color:var(--rp-ink); font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.eo-filters, .eo-filters label { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.eo-filters { margin-bottom:12px; gap:10px 18px }
+.eo-filters label, .eo p, .eo small, .eo h3 span { color:var(--rp-muted); font-weight:500; font-size:13px }
+.eo h2, .eo h3 { font-size:18px; margin:0 auto 0 0; line-height:1.55 }
+.eo h2 span { margin-left:8px; color:var(--rp-accent); font-size:15px }
+.eo :is(select,button) {
+  font:inherit; color:var(--rp-ink); background:var(--rp-surface); padding:7px 10px;
+  border:1px solid var(--rp-edge); border-radius:8px; cursor:pointer; min-height:38px; max-width:100%;
+}
+.eo button:hover, .eo select:hover { border-color:var(--rp-accent) }
+.eo table { width:100%; border-collapse:collapse; text-align:right }
+.eo :is(td,th) { padding:9px 12px; border-bottom:1px solid var(--rp-line) }
+.eo th:first-child { text-align:left }
+.eo thead { color:var(--rp-muted); font-size:13px; background:var(--rp-canvas) }
+.eo-primary { color:var(--rp-strong); background:var(--rp-tint); font-weight:650 }
+.eo .eo-warn, .eo-warn small { color:var(--rp-danger); font-weight:600 }
+.eo-note { margin:10px 0 20px }
+.eo-detail { display:grid; grid-template-columns:185px minmax(0,1fr); gap:26px }
+.eo-list { display:flex; flex-direction:column; gap:5px; max-height:362px; overflow:auto; padding:3px 6px 3px 3px }
+.eo-list button { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; color:var(--rp-text) }
+.eo-list button[aria-pressed=true] { border-color:var(--rp-accent); color:var(--rp-strong); background:var(--rp-tint) }
+.eo-case h3 span { display:inline-block; margin-left:8px }
+.eo-case p { margin:6px 0 12px }
+.eo-files { display:flex; align-items:center; flex-wrap:wrap; gap:9px; padding-top:12px; border-top:1px solid var(--rp-line) }
+.eo-files button { font-weight:600; color:var(--rp-strong); font-size:13px }
+.eo-explain { margin-bottom:12px; border-left:3px solid var(--rp-accent); background:var(--rp-tint); padding:9px 12px }
+.eo-lane {
+  display:grid; grid-template-columns:130px minmax(0,1fr) minmax(135px,21%); align-items:center;
+  gap:6px 14px; border-top:1px solid var(--rp-line); padding:11px 0; font-size:13px;
+}
+.eo-lane small { display:block; font-size:12px; margin-top:4px }
+.eo-lane ol { display:flex; flex-wrap:wrap; gap:6px; align-items:center; list-style:none; margin:0; padding:0 }
+.eo-lane li { color:var(--rp-text); padding:3px 7px; background:var(--rp-canvas); border-radius:5px }
+.eo-lane li:last-child { font-weight:600 }
+.eo-lane .eo-diff { background:var(--rp-tint); color:var(--rp-strong); box-shadow:inset 0 -2px var(--rp-accent) }
+@container (max-width:925px) {
+  .eo-detail { grid-template-columns:minmax(0,1fr); gap:14px }
+  .eo-list { flex-direction:row; overflow-x:auto }
+  .eo-list button { flex:none }
+  .eo :is(td,th) { padding:8px 5px }
+}
+@container (max-width:685px) {
+  .eo-filters h2 { width:100% }
+  .eo-filters { gap:8px 14px }
+  .eo table { display:block }
+  .eo thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .eo tbody { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .eo tr { display:block; border:1px solid var(--rp-line); padding:8px; border-radius:8px }
+  .eo :is(td,th) { display:flex; justify-content:space-between; padding:3px 0; gap:4px; border:none; font-size:12px }
+  .eo th { font-size:14px; margin-bottom:3px }
+  .eo td::before { content:attr(data-label); color:var(--rp-muted); font-weight:500; text-align:left }
+  .eo-lane { grid-template-columns:minmax(0,1fr) }
+  .eo-lane small { display:inline-block; margin:0 0 0 6px }
+  .eo-lane ol + small, .eo-case h3 span { display:block; margin:5px 0 0 }
+}

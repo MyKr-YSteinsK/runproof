@@ -1,5 +1,7 @@
 # RunProof 当前状态
 
+**2027-01-02 · [RPF-691](https://github.com/MyKr-YSteinsK/runproof/issues/580) [取证策略](AGENT_LAB.md#取证策略)**。工作台按同案比较两种固定顺序、自适应和 DeepSeek 实测回放，可下载原件独立复核，也能用自己的配置快照试算。16 案自适应读取 26 次，反转历史频次后需 33 次。模型第 7 案提前停手。[对照和局限](STAGE_CLOSEOUT.md#先查什么会影响调查成本) · [回执](../项目源文件/HANDOFF_INDEX.md)。下一步验证模型停手后何时值得补读历史，保留缺证时的人工复核。
+
 **2027-01-02 · [RPF-690](https://github.com/MyKr-YSteinsK/runproof/issues/579) [原件复核](AGENT_LAB.md#原件复核)**。配置保存和 ACGN 作品详情可在网页选择原件，核对后换人重开。配置支持补件前后对照和按原件重放已有只读 Agent 轨迹。ACGN 仅核对现状。41 组输入、55 次 CLI 和实际 openJiuwen 轨迹已在本机核对。[结果和局限](STAGE_CLOSEOUT.md#原生材料保留专用核验) · [证据入口](../项目源文件/HANDOFF_INDEX.md)。下一步在新样本上比较自适应取证的误判和成本。
 
 **2027-01-02 · [RPF-689](https://github.com/MyKr-YSteinsK/runproof/issues/578) [业务变更调查](AGENT_LAB.md#业务变更调查)**。可导入有版本的单对象变更，分别看原提交与当前字段，筛选被拦和多余停手的建议，修改条件复算，再用原件独立核对。独立预订程序、8 个示例和预先封存的 32 个跨业务案例均已走通。后者的 openJiuwen 固定策略 71 次查询得到 32 项有据建议，只读现状时为 32 次查询、13 项有据。首轮暴露并修复无关备注引起的误报。[边界与下一步](STAGE_CLOSEOUT.md#业务有版本时分别核对原提交与现状) · [证据索引](../项目源文件/HANDOFF_INDEX.md)。

@@ -1,5 +1,7 @@
 # RunProof 运行与恢复
 
+**[比较取证策略](../project/AGENT_LAB.md#取证策略)**。构建后执行 `python -E -S -B -m demo.inquiry_lab serve --order`。第 7 案可下载配对原件核对回滚。离线回归运行 `python -E -S -B -m unittest -v ci.test_evidence_order`，无需密钥。
+
 **[直接复核 ConfigCenter 或 ACGN 原件](../project/AGENT_LAB.md#原件复核)**。按下方命令构建前端后，执行 `python -E -S -B -m demo.inquiry_lab serve --native`。选择系统，载入示例并按「核对」。要独立重开，带上当时的原件、补件、可选的只读调查轨迹及已下载的复核单。保留字节原样，不要另存改编码。
 
 **[Agent 故障评测与版本复测](../project/AGENT_LAB.md)**。首次从干净目录安装 Web 依赖，执行 `npm run build -- --outDir .local/inquiry-lab/dist`，再用 `python -E -S -B -m demo.inquiry_lab serve` 打开本机地址。无前端依赖时可用 `demo.inquiry_lab compare` 启动命令行对照。外部接入只交当轮公开问题和指纹，保留私有状态。原退款台仍可独立使用。

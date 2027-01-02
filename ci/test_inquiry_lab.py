@@ -176,6 +176,10 @@ class Lab(unittest.TestCase):
                 self.assertEqual(post(data), (200, self.report))
                 self.assertEqual(post(canonical({"file": self.report})), (200, self.report))
                 self.assertEqual(post(b'{"probe":"acgn","condition":"clean"}')[1]["decision"], "matches")
+                status, comparison = post(b'{"order":true}')
+                self.assertEqual(status, 200)
+                self.assertEqual(len(comparison["rows"]), 16)
+                self.assertEqual(post(b'{"order":true,"live":true}')[0], 400)
                 for kind in ("config", "acgn"):
                     status, originals = post(canonical({"native_example": kind}))
                     self.assertEqual(status, 200)

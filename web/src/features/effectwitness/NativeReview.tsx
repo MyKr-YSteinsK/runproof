@@ -1,22 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/RunProofIcon";
 import { postChange } from "./changeReviewApi";
+import OrderPreview from "./OrderPreview";
 import {
-  ready, reviewRequest, roles, sampleFiles, selected, selectFile, validateReview,
+  download, ready, reviewRequest, roles, sampleFiles, selected, selectFile, validateReview,
   type Original, type Review, type Role, type Slots, type System,
 } from "./nativeFiles";
 import "./nativeReview.css";
 
 type Result = Awaited<ReturnType<typeof validateReview>>;
 type Text = (cn: string, en: string) => string;
-
-function download(name: string, raw: string) {
-  const link = document.createElement("a");
-  link.download = name;
-  link.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
 
 function issueText(t: Text, code: string) {
   const issues: Record<string, string> = {
@@ -239,6 +232,7 @@ function Files({ t, system }: { t: Text; system: System }) {
             <Finding key={i} review={review} t={t} title={i ? t("补件后","After supplement") : t("初次核对","Initial review")} />)}</div>
           <button className="nr-export" onClick={() => download("review.json", result.raw)}><Icon name="file" />{t("下载复核单","Save review")}</button>
           <code>SHA-256 · {result.sha256}</code>
+          {config && slots.readback && <OrderPreview key={result.sha256} slots={slots} sha={result.sha256} t={t} />}
           <p>{t("复核单不含原件。请分开保存文件。指纹不能证明签发者身份，结论不授权重发。",
             "Keep originals separately. The review contains no originals. Digests do not verify the issuer and no retry is authorized.")}</p>
         </div>}
