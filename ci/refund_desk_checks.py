@@ -332,6 +332,11 @@ class DeskChecks:
             self.assertEqual(board.worklist.state.read_bytes(), before)
             return result
 
+        def mark(board, turn, state, **edits):
+            cmd = dict(op="mark", turn=turn, state=state, revision=board.worklist.revision,
+                       pin=board.cases[turn][1]["pin"], expect=board.pin)
+            return board.command({**cmd, **edits})["review_rows"]
+
         def begin_batch(board):
             old = board.snapshot()["cases"]
             self.assertEqual(len(old), 1)
@@ -343,7 +348,21 @@ class DeskChecks:
                 with self.assertRaises(host.server.Rejected):
                     step(board, 0, turns=invalid)
             self.assertEqual(len(board.worklist.records), 1)
+            baseline = queue(board)
+            revision = board.worklist.revision
+            self.assertEqual(mark(board, 1, "read")[0]["state"], "read")
+            before = board.worklist.state.read_bytes()
+            for change in (dict(revision=revision), dict(pin="0" * 64), dict(revision=True)):
+                with self.assertRaises(host.server.Rejected):
+                    mark(board, 1, "taken", **change)
+            with self.assertRaises(host.server.Rejected):
+                mark(board, 1, "approved")
+            self.assertEqual(board.worklist.state.read_bytes(), before)
+            self.assertEqual(mark(board, 1, "taken")[0]["state"], "taken")
+            self.assertEqual(queue(board)["content"], baseline["content"])
             first = step(board, 0)
+            with self.assertRaisesRegex(host.server.Rejected, "BATCH_PENDING"):
+                mark(board, 1, "clear")
             self.assertEqual(first["reports"][0]["decision"], "rolled_back")
             saved["batch"] = first
             saved["old"] = queue(board)
@@ -359,6 +378,7 @@ class DeskChecks:
 
         def complete_batch(board):
             self.assertEqual(board.snapshot()["worklist"]["batch"], saved["batch"])
+            self.assertEqual(board.snapshot()["review_rows"][0]["state"], "taken")
             self.assertTrue(board.snapshot()["cases"][0]["needs_events"])
             with self.assertRaises(host.server.Rejected):
                 step(board, 0)
@@ -389,6 +409,16 @@ class DeskChecks:
                              ["unchanged", "entered", "entered"])
             board.command(dict(op="resume", turn=1, pin=last[0]["pin"], expect=board.pin))
             board.command(dict(op="deliver", item=1, expect=board.pin))
+            rows = {r["turn"]: r for r in board.command({"op": "sync"})["review_rows"]}
+            self.assertTrue(rows[1]["before"]["needs_events"])
+            self.assertEqual(rows[1]["before"]["pin"], old["queue"]["items"][0]["record_sha256"])
+            self.assertEqual((rows[1]["state"], rows[1]["previous"], rows[1]["actions"]), ("changed", "taken", []))
+            with self.assertRaisesRegex(host.server.Rejected, "WORKLIST_MARK"):
+                mark(board, 1, "read")
+            self.assertNotIn(1, [r["turn"] for r in mark(board, 1, "clear")])
+            with self.assertRaisesRegex(host.server.Rejected, "WORKLIST_MARK"):
+                mark(board, 2, "taken")
+            self.assertEqual(len(mark(board, 3, "taken")), 2)
             saved["new"] = queue(board)
             saved["diff"] = queue(board, anchor)
             self.assertEqual([r["change"] for r in saved["diff"]["changes"]], ["left", "entered", "entered"])
@@ -399,6 +429,12 @@ class DeskChecks:
         state = batch_dir / "worklist.json"
         original_bytes = state.read_bytes()
         data = host.strict(original_bytes)
+        for invalid in ({"turn": 2}, {"position": True}, {"pin": "0" * 64}, {"state": "approved"}):
+            altered = deepcopy(data)
+            altered["snapshot"]["marks"][0].update(invalid)
+            altered["sha256"] = digest(altered["snapshot"])
+            state.write_bytes(canonical(altered))
+            self.assertEqual(walk.call(self, 3, *resume)["reason"], "WORKLIST_MARK")
         data["snapshot"]["batch"]["turns"] = [3, 2, 240]
         data["sha256"] = digest(data["snapshot"])
         state.write_bytes(canonical(data))

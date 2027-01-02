@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-687 接班复核](https://github.com/MyKr-YSteinsK/runproof/issues/576) · [接手后调查又变了](../project/STAGE_CLOSEOUT.md#接手后调查又变了) · [操作说明](../project/REFUND_DESK.md#接班复核)。本机 `.local/rpf-687/rev-1-20270102/` 下的 `baseline.log` 记录原清单缺口，`agent02/checked.json` 和 `ind02/commands.json` 保存前后文件和独立核验，`delivery.json` 汇总最终验收及截图来源。
+
 [RPF-686 整簿交班](https://github.com/MyKr-YSteinsK/runproof/issues/575) · [同总额不同待办](../project/STAGE_CLOSEOUT.md#两次交班都是九笔) · [复核命令](../project/REFUND_DESK.md#整簿交班与变化对照)。本机 `.local/rpf-686/rev-1-20270102/` 下的 `baseline.log` 记录复现，`agent01/checked.json` 标明两份下载件及指纹，`ind01/commands.json` 保存独立复核和反例，`delivery.json` 汇总交付检查。
 
 [RPF-685 全簿待办](https://github.com/MyKr-YSteinsK/runproof/issues/574) · [核对数字和限制](../project/STAGE_CLOSEOUT.md#跨批次找回待办) · [条件查询](../project/REFUND_DESK.md#查看全簿和待办)。本机 `.local/rpf-685/rev-1-20270102/` 下，`baseline.log` 给出上轮跨批差异，`agent02/follow.png`、`agent02/calls.json`、`ind02/results.json` 分别记录看板、操作顺序和交接复核。`delivery.json` 汇集命令和主线检查。

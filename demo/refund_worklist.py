@@ -52,6 +52,37 @@ def validate_step(latest, doc):
     latest[turn] = doc
 
 
+def followup(doc):
+    result = doc["result"]
+    actions = []
+    if doc["excluded"]:
+        actions.append("trace_mismatch")
+    if doc["waiting"] or not result or result["review"] or result["decision"] == "hold":
+        if doc["missing"]:
+            prefix = "supply_" if doc["waiting"] else "review_"
+            actions.extend(prefix + kind for kind in doc["missing"])
+        elif result and result["decision"] == "hold":
+            actions.append("check_state")
+        elif not actions:
+            actions.append("review_record")
+    return actions
+
+
+def validate_marks(marks, records, size):
+    need(type(marks) is list and len(marks) <= size, "WORKLIST_MARK")
+    found = {}
+    for item in marks:
+        fields(item, "turn", "position", "pin", "state")
+        turn, position = item["turn"], item["position"]
+        need(type(turn) is int and turn not in found and type(position) is int
+             and 1 <= position <= len(records) and item["state"] in ("read", "taken"), "WORKLIST_MARK")
+        doc = records[position - 1]
+        need(doc["route"]["turn"] == turn and digest(doc) == item["pin"] and followup(doc),
+             "WORKLIST_MARK")
+        found[turn] = item
+    return found
+
+
 def selection(turns, size):
     return (type(turns) is list and 1 <= len(turns) <= BATCH_LIMIT
             and all(type(n) is int and 1 <= n <= size for n in turns)
@@ -85,6 +116,7 @@ class Worklist:
         self.pending = root / "worklist.pending"
         self.records, self.raw, self.revision = [], None, 0
         self.batch = None
+        self.marks = {}
 
     def running(self):
         b = self.batch
@@ -100,7 +132,7 @@ class Worklist:
         packet = strict(raw)
         fields(packet, "snapshot", "sha256")
         data = packet["snapshot"]
-        extra = ("batch",) if board.orders and isinstance(data, dict) and "batch" in data else ()
+        extra = [k for k in ("batch", "marks") if board.orders and isinstance(data, dict) and k in data]
         fields(data, "schema", "opening", "revision", "active", "records", *extra)
         need(canonical(packet) == raw and digest(data) == packet["sha256"] and data["schema"] == SCHEMA
              and data["opening"] == self.pin, "WORKLIST_CHANGED")
@@ -113,7 +145,9 @@ class Worklist:
             need(len(canonical(doc)) <= desk.LIMIT, "DESK_SIZE")
             validate_step(latest, desk.verify(board.case, doc))
         need(active in latest, "WORKLIST_POSITION")
-        if extra:
+        if "marks" in extra:
+            self.marks = validate_marks(data["marks"], records, len(board.case.rows))
+        if "batch" in extra:
             validate_batch(data["batch"], records, len(board.case.rows))
             self.batch = data["batch"]
             need(not self.running() or active == records[-1]["route"]["turn"], "BATCH_POSITION")
@@ -127,7 +161,32 @@ class Worklist:
                 board.remember_case(file, digest(doc), doc)
         return latest[active]
 
-    def save(self, board, switch, batch=None):
+    def review_rows(self):
+        latest = {r["route"]["turn"]: i for i, r in enumerate(self.records, 1)}
+        rows = []
+        for turn, position in latest.items():
+            doc = self.records[position - 1]
+            actions = followup(doc)
+            mark = self.marks.get(turn)
+            if not actions and not mark:
+                continue
+            # A repeated investigation is a new position even if its bytes match.
+            state = "unread" if not mark else mark["state"] if mark["position"] == position else "changed"
+            rows.append(dict(turn=turn, actions=actions, state=state, position=position,
+                             previous=mark["state"] if state == "changed" else None))
+        return rows
+
+    def mark(self, board, row, state):
+        marks = self.marks.copy()
+        turn = row["turn"]
+        if state == "clear":
+            del marks[turn]
+        else:
+            marks[turn] = dict(turn=turn, position=row["position"],
+                               pin=digest(self.records[row["position"] - 1]), state=state)
+        self.save(board, switch=True, marks=marks)
+
+    def save(self, board, switch, batch=None, *, marks=None):
         doc = board.doc
         ordinary(doc)
         if self.pin is None:
@@ -144,6 +203,10 @@ class Worklist:
         if batch:
             validate_batch(batch, records, len(board.case.rows))
             snapshot["batch"] = batch
+        if marks is None:
+            marks = self.marks
+        if marks:
+            snapshot["marks"] = [marks[k] for k in sorted(marks)]
         raw = canonical(dict(snapshot=snapshot, sha256=digest(snapshot)))
         need(len(raw) <= LIMIT, "WORKLIST_FULL")
         # Exclusive creation serializes writers. Compare again while holding the
@@ -162,7 +225,7 @@ class Worklist:
         need(files.read(self.pending, LIMIT) == raw, "WORKLIST_CHANGED")
         os.replace(self.pending, self.state)
         self.raw, self.records, self.revision = raw, records, self.revision + 1
-        self.batch = batch
+        self.batch, self.marks = batch, marks
         self.check()
 
     def command(self):

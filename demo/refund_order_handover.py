@@ -25,17 +25,7 @@ def summary(book, records):
     for turn, doc in latest.items():
         order = book["orders"][turn - 1]["order"]
         result = doc["result"]
-        actions = []
-        if doc["excluded"]:
-            actions.append("trace_mismatch")
-        if doc["waiting"] or not result or result["review"] or result["decision"] == "hold":
-            if doc["missing"]:
-                prefix = "supply_" if doc["waiting"] else "review_"
-                actions.extend(prefix + kind for kind in doc["missing"])
-            elif result and result["decision"] == "hold":
-                actions.append("check_state")
-            elif not actions:
-                actions.append("review_record")
+        actions = worklist.followup(doc)
         if actions:
             items.append(dict(turn=turn, order=order["number"], requested_fen=order["minor"],
                               decision=result["decision"] if result else "waiting",

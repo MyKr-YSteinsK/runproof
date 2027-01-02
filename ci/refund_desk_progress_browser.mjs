@@ -15,6 +15,29 @@ export async function checkOrders({ page, evaluate, click, until, label, text, m
   await move('[data-item="3"]');
   assert.match(await text("stage"),/多退 128\.81 元/);
   const savedPin=await text("pin");
+  await hit("#reviewToggle");
+  assert.match(await text("reviewTotal"),/2 笔.*257\.61/);
+  await hit('#review-1 [data-mark="read"]');
+  await until("read locally",()=>evaluate("document.querySelector('#review-1')?.dataset.state==='read'"));
+  await evaluate(`(()=>{
+    const original=window.fetch;
+    window.reviewOps=[];
+    window.fetch=async(...args)=>{
+      const op=JSON.parse(args[1].body).op;
+      reviewOps.push(op);
+      const res=await original(...args);
+      if(op==="mark"){await res.text();throw Error("lost response");}
+      window.fetch=original;
+      return res;
+    };
+  })()`);
+  await hit('#review-1 [data-mark="taken"]');
+  await until("lost mark response",()=>evaluate("!document.getElementById('lost').hidden"));
+  await hit("#readback");
+  await until("reconciled mark",()=>evaluate("document.querySelector('#review-1')?.dataset.state==='taken'"));
+  assert.deepEqual(await evaluate("window.reviewOps"),["mark","sync"]);
+  assert.equal(await text("pin"),savedPin);
+  await hit("#reviewToggle");
   await hit("#queueToggle");
   assert.match(await text("queueSize"),/2 笔.*257\.61/);
   await hit("#queueSave");
@@ -33,6 +56,16 @@ export async function checkOrders({ page, evaluate, click, until, label, text, m
   await move('[data-item="1"]');
   assert.match(await text("stage"),/增加 128\.80 元/);
   assert.match(await text("shiftText"),/SO2612310001.*微信支付.*128\.80/);
+  assert.match(await text("reviewToggle"),/待复核 1/);
+  await hit("#reviewToggle");
+  await evaluate(`(()=>{const s=document.getElementById("reviewReason");s.value="trace_mismatch";s.dispatchEvent(new Event("change"));})()`);
+  assert.match(await text("reviewTotal"),/1 笔.*128\.80/);
+  assert.match(await text("review-1"),/此前 · 待补件.*补交事件文件.*现在 · 已入账.*追查错件来源.*此前已接手/);
+  await hit('#review-1 [data-mark="taken"]');
+  await until("new evidence taken",()=>evaluate("document.querySelector('#review-1')?.dataset.state==='taken'"));
+  assert.ok(!(await text("reviewToggle")).includes("待复核"));
+  await hit("#reviewToggle");
+  console.log("RPF-687 local review, lost response and changed record");
   assert.match(await text("queueSize"),/2 笔.*257\.61/);
   await hit("#queueCompare");
   await until("same amount, changed record",async()=>(await text("queueChanges"))?.includes("待办有变化 1"));

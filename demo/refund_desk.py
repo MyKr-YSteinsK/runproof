@@ -135,7 +135,7 @@ class Board:
         self.resumed_pin = None
         self.pair, self.checkpoints = pair, checkpoints or recovery.Checkpoints(args)
 
-    def remember_case(self, file, pin, doc):
+    def case_summary(self, pin, doc):
         # Keep only the current position. The order book also holds the original
         # outcomes, which must not supply findings for unopened cases.
         turn, result = doc["route"]["turn"], doc["result"]
@@ -143,7 +143,10 @@ class Board:
                        review=bool(result and result["review"]), excluded=len(doc["excluded"]))
         if self.orders:
             summary.update(needs_ticket="ticket" in doc["missing"], needs_events="events" in doc["missing"])
-        self.cases[turn] = (file, summary)
+        return summary
+
+    def remember_case(self, file, pin, doc):
+        self.cases[doc["route"]["turn"]] = (file, self.case_summary(pin, doc))
 
     def publish(self, doc, new=False, *, resumed=False, restored=False, batch=None):
         self.guard()
@@ -194,6 +197,12 @@ class Board:
             if self.worklist:
                 cue["batch_limit"] = refund_worklist.BATCH_LIMIT
                 cue["queue_positions"] = len(self.worklist.records)
+                cue["review_rows"] = self.worklist.review_rows()
+                for row in cue["review_rows"]:
+                    if row["state"] == "changed":
+                        mark = self.worklist.marks[row["turn"]]
+                        previous = self.worklist.records[mark["position"] - 1]
+                        row["before"] = self.case_summary(mark["pin"], previous)
         if self.worklist:
             cue["worklist"] = self.worklist.view(route["turn"])
         if self.ordinary():
@@ -343,6 +352,24 @@ class Board:
             self.check()
             return self.snapshot()
         op = data.get("op")
+        if op == "mark":
+            work = self.worklist
+            accept(self.orders and work and self.ordinary(), "WORKLIST_MODE")
+            accept(not work.running(), "BATCH_PENDING")
+            accept(set(data) == {"op", "expect", "revision", "turn", "pin", "state"}
+                   and type(data["revision"]) is int and type(data["turn"]) is int
+                   and data["state"] in ("read", "taken", "clear"))
+            accept(data["expect"] == self.action_pin() and data["revision"] == work.revision, "STALE_RECORD")
+            self.check()
+            turn, state = data["turn"], data["state"]
+            row = next((r for r in work.review_rows() if r["turn"] == turn), None)
+            accept(row and (turn in work.marks if state == "clear" else row["actions"])
+                   and state != row["state"], "WORKLIST_MARK")
+            file, item = self.cases[turn]
+            accept(data["pin"] == item["pin"], "STALE_RECORD")
+            need(files.read(file, desk.LIMIT) == canonical(work.records[row["position"] - 1]), "RECORD_CHANGED")
+            work.mark(self, row, state)
+            return self.snapshot()
         if op == "queue":
             from demo import refund_order_handover
             accept(self.orders and self.worklist and self.ordinary(), "WORKLIST_MODE")

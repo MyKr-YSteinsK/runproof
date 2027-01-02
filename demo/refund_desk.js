@@ -1,5 +1,6 @@
 import { showClues } from "./clues.js";
 import { ordersPanel, orderText } from "./orders.js";
+import { mountReview } from "./order-review.js";
 import { mountQueue, receiveQueue } from "./order-handover.js";
 import { createRetest } from "./retest.js";
 import { bindWriter, checkedCustomer, showIntake } from "./intake.js";
@@ -829,6 +830,7 @@ function worklist() {
   if (saved.orders) {
     ordersPanel(panel,saved,doc.route.turn,{add,t,money,send,investigate,runner});
     if (saved.worklist && !runner) mountQueue(panel,saved,doc.route.turn,{add,t,money,send,copyable,deskCommand});
+    if (saved.worklist && !runner) mountReview(panel,saved,doc.route.turn,{add,t,money,send});
     if (saved.worklist) savedHistory(panel,saved.worklist);
     return;
   }
@@ -942,6 +944,7 @@ async function consume(response, command) {
 }
 function showProgress(op) {
   const message = op === "sync" ? t("正在只读核对进度", "Reading the saved record")
+    : op === "mark" ? t("正在保存复核进度","Saving follow-up progress")
     : op === "queue" ? t("正在核对整簿交班记录","Checking saved shift records")
     : op === "retest" ? t("正在复测这份调查", "Replaying this investigation")
     : op === "handoff" ? t("正在复核交接文件", "Checking the handoff")
@@ -961,7 +964,7 @@ function showProgress(op) {
 async function send(command) {
   if (pending || stopped || (unconfirmed && command.op !== "sync")) return;
   pending = true;
-  if (saved && !["stop","sync","retest","queue"].includes(command.op)) {
+  if (saved && !["stop","sync","retest","queue","mark"].includes(command.op)) {
     exported = null;
     handoffPanel();
   }
@@ -1008,6 +1011,16 @@ async function send(command) {
     const prev = saved;
     const recovering = unconfirmed;
     const next = JSON.parse(data.record);
+    if (!conflict && command.op === "mark") {
+      const row=data.review_rows.find(r=>r.turn===command.turn);
+      const prior=saved.review_rows.find(r=>r.turn===command.turn);
+      const clear=command.state==="clear";
+      if (data.pin!==expect || data.worklist.revision!==command.revision+1 ||
+          data.queue_positions!==saved.queue_positions || !prior ||
+          data.cases.find(c=>c.turn===command.turn)?.pin!==command.pin ||
+          (clear && !prior.actions.length ? !!row :
+            row?.state!==(clear ? "unread" : command.state) || row.position!==prior.position)) throw Error("record");
+    }
     if (!conflict && ["batch","cancel_batch"].includes(command.op)) {
       const b = data.worklist?.batch;
       const cancel = command.op === "cancel_batch";
@@ -1032,6 +1045,10 @@ async function send(command) {
     if (conflict || (command.op === "sync" && (recovering || prev))) {
       showNotice(wrongCustomer ? "customer" : conflict ? "stale" : prev && prev.pin !== saved.pin ? "changed" : "checked");
       el("notice").scrollIntoView({block:"nearest"});
+    } else if (command.op === "mark") {
+      const target=el("review-"+command.turn)?.querySelector(".reviewState") || el("reviewToggle");
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:"nearest"});
     } else if (prev && !["batch","cancel_batch"].includes(command.op)) {
       el("focus").focus({preventScroll:true});
       if (el("focus").getBoundingClientRect().top < 0) main.scrollIntoView({block:"start"});
