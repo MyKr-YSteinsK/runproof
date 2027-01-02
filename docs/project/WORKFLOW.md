@@ -15,6 +15,43 @@
 
 回到「跨系统任务」，展开物流的「补入缺失证据」，下载单步模板。仅在此合成示例中，把 `receipt` 从 `null` 换成 `{"request":"REQ-SHIP-03","target":"PARCEL-431","version":2}`，保存为另一份 UTF-8 文件。「选择补件并重算整单」后，已核实步骤从 2 变为 3，通知由上游未清变为自身证据不足。可分别下载最初与更新后的报告，或恢复最初报告。操作自己的材料时，只补入来自可信来源的缺件，不能用请求内容推造回执。
 
+## 整单复测
+
+在「跨系统任务」的「整单复测」栏，两版程序都拿到相同的脱敏任务和证据。A 逐步判断，B 还会核对跨步骤的冲突、重复请求和依赖。独立核验器用原件逐项评分。**判断、关联依据和整单提议必须同时正确。** 即使每步都答对，最后要求重发整单也会被拦截。
+
+1. 点「库存冲突 44 / 46」。在五步订单 `ORDER-743` 中，INV-02 和 INV-03 都看到了同一仓库、同一商品的第 21 版，库存却相差 2 件。点首个分歧 INV-02 看两份记录。A 误确认 4 步。B 定位两处冲突，暂缓物流和通知。点「交换 A / B 并复测」，同样 4 步从修复变成退步。
+2. 换回原顺序，点「库存一致 44 / 44」。只改变一个读回值，两版均通过。展开「如果少一张回执，会卡住哪些步骤？」。每次只拿掉一个已核实步骤的回执，独立重算。缺配置回执会新增 4 步受阻，缺最后的通知回执则没有下游。A 通过 1/5，B 通过 5/5。点步骤号回看原案。对照结果单列，原件不变。
+3. 点「返回调查」。载入自己的任务，点「复测当前整单」。补件后可点「复测补件后的整单」。下载对照报告，再用「导入整单对照」重算。首个分歧按依赖顺序查找，同层可执行步骤按输入顺序处理。两版只在整单提议上不同时，单列提议差异。
+
+每步给出回执、历史、当前读回三个位置，缺失也占一个位置。这个数量不能用来估计模型查询费用。随附程序是离线规则。报告含原始业务输入，仅在可信环境保存，大小上限 256 KiB。复算确认报告内容与给定材料一致，不能证明外部程序的身份、实际运行过程或业务系统的现状。复测没有写入权限。
+
+### 命令行与外部程序
+
+在仓库根目录运行，每次指定新的输出目录。第一条的候选 B 通过。第二条交换版本并要求缺回执的对照也全部通过，候选原案答对，但对照中错了 4 组，退出码为 2。
+
+```text
+python -E -S -B -m demo.workflow_compare run --example conflict --out .local/order-pair
+python -E -S -B -m demo.workflow_compare run --example agree --reverse --require-losses --out .local/order-negative
+```
+
+用自己的文件时，把 `--example conflict` 换成 `--file FILE SHA256`。可以用任务、列映射 JSON 或任务报告，校验值对应文件原始字节。输出的 `input_sha256` 对应提取后的规范任务，供重开时核对。保留来自可信渠道的指纹。
+
+以下 PowerShell 7 示例让两个[独立进程](../../community/openjiuwen/examples/workflow_agent.py)分别回答同一张任务图。实际对接只给各自的 `left.json` 或 `right.json` 和对应指纹。包中保留了依赖、相等关系及版本顺序，仍可能透露业务结构。`session.json` 留在本机。替换客户端时，按包中步骤顺序返回状态、关联步骤、整单提议和包摘要。
+
+```powershell
+$root = ".local/wc-" + [guid]::NewGuid().ToString("N")
+New-Item -ItemType Directory $root | Out-Null
+$cmd = @('-E','-S','-B','-m','demo.workflow_compare')
+$client = 'community/openjiuwen/examples/workflow_agent.py'
+$p = python @cmd export --example conflict --out "$root/pack" | ConvertFrom-Json
+$a = python -I -S -B $client "$root/pack/left.json" $p.files.'left.json' "$root/a.json" --policy independent | ConvertFrom-Json
+$b = python -I -S -B $client "$root/pack/right.json" $p.files.'right.json' "$root/b.json" --policy linked | ConvertFrom-Json
+$r = python @cmd score --example conflict --session "$root/pack/session.json" $p.files.'session.json' --left "$root/a.json" $a.reply_sha256 --right "$root/b.json" $b.reply_sha256 --out "$root/scored" | ConvertFrom-Json
+python @cmd check --report "$root/scored/report.json" $r.sha256 --candidate external-b --input-sha256 $p.input_sha256
+```
+
+`score` 生成的 `report.json` 也能在网页重开。外部答复只算收到的原案，不能代替其他故障条件下的答复。命令执行后，0 表示候选 B 通过，2 表示候选未通过，3 表示材料或检查条件无效。命令行参数错误也可能返回 2，须先确认有评分输出。`run` 和 `check` 默认只要求原案通过，加 `--require-losses` 则还要求有缺回执对照且全部通过。没有这类对照时返回 3。
+
 ## 接入自己的系统
 
 在「导出任务 JSON」取得可编辑的结构。顶层 `schema` 为 `runproof.workflow.v1`，`id` 为任务编号。每个 `steps` 元素有两个字段。

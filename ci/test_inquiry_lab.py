@@ -176,6 +176,13 @@ class Lab(unittest.TestCase):
                 status, workflow = post(b'{"workflow":"examples"}')
                 self.assertEqual((status, workflow["priority"]), (200, ["SHIP-03", "MSG-04"]))
                 self.assertEqual(post(canonical(workflow)), (200, workflow))
+                task = {"workflow_comparison": workflow["input"], "left": "independent", "right": "linked"}
+                status, checked = post(canonical(task))
+                self.assertEqual((status, checked["right"]["passed"]), (200, True))
+                self.assertEqual(post(canonical(checked)), (200, checked))
+                checked["rows"][0]["right_ok"] = False
+                self.assertEqual(post(canonical(checked))[0], 400)
+                self.assertEqual(post(canonical(task | {"workflow_comparison": "other"}))[0], 400)
                 case = workflow["input"]["steps"][2]["case"]
                 status, suite = post(canonical({"regression": "prepare", "case": case}))
                 self.assertEqual((status, suite["cases"][0]["case"]), (200, case))

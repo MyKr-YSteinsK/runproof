@@ -1,0 +1,50 @@
+.wc-bar, .wc-bar > strong, .wc-title, .wc-scores h3, .wc-delta, .wc-metrics, .wc-witness {
+  display:flex; align-items:center; flex-wrap:wrap; gap:7px 14px
+}
+.wc-bar { border-bottom:1px solid var(--rp-line); padding:0 0 14px; margin-bottom:14px; gap:7px }
+.wc-bar > strong { gap:8px; margin-right:6px; font-size:15px }
+.wc-bar button { color:var(--rp-strong); font-size:14px }
+.wc-bar .wc-close { margin-left:auto; color:var(--rp-ink) }
+.wc-bar .wc-current { color:var(--rp-surface); background:var(--rp-accent) }
+.wc-result { font-variant-numeric:tabular-nums }
+.wc-title { justify-content:space-between; margin:14px 0 }
+.wc-title small, .wc-result > p, .wc-metrics { font-size:13px; color:var(--rp-text) }
+.wc-result h2 { margin:0 }
+.wc-scores { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 22px }
+.wc-scores section { border-top:2px solid var(--rp-edge); padding:9px 0 }
+.wc-scores section + section { border-color:var(--rp-accent) }
+.wc-scores h3 { margin:0 0 8px; font-size:15px }
+.wc-scores h3 strong { margin-left:auto }
+.wc-scores b { font-size:17px }
+.wc-metrics { margin-top:4px }
+.wc-result .wc-good { color:var(--rp-good) }
+.wc-result .wc-bad { color:var(--rp-danger) }
+.wc-delta { background:var(--rp-canvas); padding:8px 14px; border-radius:9px; margin-top:6px }
+.wc-delta .wc-first { color:var(--rp-accent); padding:4px 10px; min-height:34px }
+.wc-delta > :first-child { margin-right:auto }
+.wc-result > p { margin:8px 0 16px }
+.wc-judgment { display:grid; grid-template-columns:minmax(48px,10%) minmax(0,1fr) auto; gap:8px;
+  padding:8px 0; border-bottom:1px solid var(--rp-line) }
+.wc-detail h2 { margin-bottom:8px }
+.wc-detail details { margin-top:12px }
+.wc-witness { color:var(--rp-warn); background:var(--rp-sand); border-left:3px solid currentColor; padding:10px 14px }
+.wc-witness div { width:100% }
+.wc-witness code { font-size:16px; font-weight:700 }
+.wc-losses { margin-bottom:16px; border-block:1px solid var(--rp-line); padding:6px 0 }
+.wc-losses > p { margin:6px 0; color:var(--rp-text) }
+.wc-losses table { margin:10px 0; display:table }
+.wc-losses tbody td { font-family:inherit }
+.wc-losses table button { min-height:34px; padding:4px 7px; color:var(--rp-accent); overflow-wrap:anywhere }
+.wc-losses td button { margin:2px }
+.wc-pins { border-top:1px solid var(--rp-line); padding-top:8px }
+@container (max-width:735px) {
+  .wc-scores { grid-template-columns:minmax(0,1fr); gap:0 }
+  .wc-delta > :first-child { width:100% }
+  .wc-delta { gap:7px 12px; font-size:13px }
+  .wc-bar > strong { width:100% }
+  .wc-bar button, .wc-title button { min-height:44px; padding:6px 8px; flex:1 1 46% }
+  .wc-title .cr-toolbar { width:100% }
+  .wc-witness { gap:3px 8px }
+  .wc-result .wc-losses table :is(th,td) { font-size:13px; padding:6px 3px }
+  .wc-losses table button { padding:4px 3px; font-size:13px }
+}

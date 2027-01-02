@@ -91,7 +91,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             need(len(raw) == int(lengths[0]), "INCOMPLETE")
             body = strict(raw)
-            if isinstance(body, dict) and body.get("regression") == "config":
+            if isinstance(body, dict) and ("workflow_comparison" in body or
+                                          body.get("schema") == "runproof.workflow-comparison.v1"):
+                from integrations.openjiuwen.inquiry import workflow_comparison
+                result = workflow_comparison.command(body)
+            elif isinstance(body, dict) and body.get("regression") == "config":
                 from demo.incident import project_config
                 result = project_config(body)
             elif isinstance(body, dict) and ("regression" in body or body.get("schema") in (

@@ -6,6 +6,8 @@
 
 **Inventory changed. Did the carrier accept the shipment?** In **Workflows**, open the sample order. Check the missing receipt before anyone repeats a stock change. Select **Retest step** to turn that failure into a regression suite. [Compare two versions](docs/project/AGENT_LAB.md#english) or [connect your own clients](community/openjiuwen/examples/REGRESSION.md).
 
+Under **Compare versions**, try **Conflict 44 / 46**. Two observations show different counts for the same inventory revision. See which version spots the conflict and holds the shipment. Try **Match 44 / 44** and remove one receipt at a time to see which steps depend on it. [Run a whole workflow with two clients](docs/project/WORKFLOW.md#整单复测).
+
 **Can an Agent correct a blocked proposal?** In Change review, load the examples and select **Revise batch locally**. Compare the original proposal with the evidence requested and the revised decision. [Connect an external client](docs/project/AGENT_LAB.md#english) and replay the saved trace offline.
 
 **Can a hint make a model less reliable?** In [Model review](docs/project/AGENT_LAB.md#english), compare two recorded DeepSeek Flash investigations of the same change, dispatched through openJiuwen. In case 2 the hint led to the missing history. In case 1 the model skipped a receipt and stopped too soon. Replay both locally without a key.
