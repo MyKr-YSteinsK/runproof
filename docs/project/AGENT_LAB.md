@@ -31,6 +31,31 @@ python -E -S -B -m demo.inquiry_lab serve
 
 这里统计从快照请求了几项证据，不代表数据库往返、耗时或实际扣费。两组来源的历史频次为预设条件。参见[实验边界](STAGE_CLOSEOUT.md#先查什么会影响调查成本)和[合成原件](../../demo/order_cases.py)。独立复跑用 `python -E -S -B -m unittest -v ci.test_evidence_order`。
 
+## 停手后只补查一次
+
+在「取证策略」中选择「新样本 12 案」。先看第 1 案，再看第 2 案。模型都查了现状与回执，发现状态未变、存在明确的回滚记录。RunProof 只根据模型已经看到的材料决定是否补查。第 1 案的版本历史显示本次请求没有新增版本，可确认回滚。第 2 案却存在本次请求的版本，两份证据冲突，保持停手。**读到历史里没有该请求，和读不到历史，是两种结果。** 第 9 案的模型误提议已被独立核验拦下，补查不能推翻这次拦截。
+
+上方统计把核验后的原决策与补查后的结果并列。下表保留模型原记录。按需补查要求模型主动提议停手、只缺一项、已有材料仍有可能支持确认。一律补查指对每次还有未读项的主动停手都再读一项。两组次数都不计入模型调用。只能在已保存的快照中补看信息，不能访问业务服务器。
+
+**用另一进程核对第 1 案。** 点「核对并提取本案原件」，下载操作意图、原始读回和原调查轨迹。将三个文件放进本仓的 `.local/received/`，保留原字节。轨迹是模型动作在原件上的重建结果，不是原始 API 响应，也不适用「原件复核」中的 `facts.json` 栏。交接时从独立渠道取得指纹，核对来源。下例为自行下载后的本机复算。保存时使用新的输出目录。
+
+```powershell
+$files = ".local/received"
+$inputs = @()
+foreach ($role in "intent","snapshot","report") {
+    $file = Join-Path $files "recovery-1-$role.json"
+    $inputs += @("--$role", $file, (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash)
+}
+python -E -S -B -m demo.config_inquiry recover @inputs --extra-reads 1 --out .local/recheck-1
+$saved = ".local/recheck-1/recovery.json"
+python -E -S -B -m demo.config_inquiry recover @inputs --extra-reads 1 --check $saved (Get-FileHash -LiteralPath $saved).Hash
+python -E -S -B -m demo.config_inquiry recover @inputs --extra-reads 1 --unavailable history
+```
+
+前两次应返回 `rolled_back`，第二次还要看到 `rechecked: true`。最后一次应返回 `hold` 和 `UNAVAILABLE`。退出码 0 表示有据的提交或回滚，2 表示转人工，3 表示输入或复核失败。省略 `--extra-reads` 时只重验原决定。重开要提供原来的预算和可用性条件。每次都禁止再次写入。
+
+**接入自己的 Agent。** 用 [run_case](../../integrations/config_center/inquiry_facts.py) 将每步可见的请求和观测交给自己的选择函数，独立留存返回报告的规范 JSON 指纹。用 [recover 和 verify](../../integrations/config_center/inquiry_recovery.py) 传入同一操作意图、快照、报告或补查包以及独立保存的 `report_sha256`。显式给出 `extra_reads=1` 才允许一次追加读取。可用 `unavailable=("history",)` 标记来源不可用。宿主保留原报告，另记新增步骤和独立裁决。指纹只约束内容，不认证报告作者。
+
 ## 原件复核
 
 前端构建后执行 `python -E -S -B -m demo.inquiry_lab serve --native`，或在已有页面打开「原件复核」。这条路径保留两个业务系统各自的规则。它不需要业务服务器、模型密钥或已安装的 SDK。
@@ -175,6 +200,8 @@ python -E -S -B -m demo.inquiry_lab serve --config-review .local/save-a REPORT_S
 - [独立 MCP 连接器](../../community/openjiuwen/ECOSYSTEM.md)用于复核退款重发建议的位置。它接受自己的交接格式，不直接读取本页的 lab.json。
 
 ## English
+
+In Read strategy switch to the 12 new cases. Compare the original DeepSeek proposal, the one additional observation selected by the host and the verified outcome. Cases 1 and 2 diverge only after checking history. Select the three downloads and run `python -E -S -B -m demo.config_inquiry recover --help` for the offline handoff. Provide each original file and its SHA-256. Allow one extra read explicitly with `--extra-reads 1`. Use `--unavailable history` to test a failed read. An unavailable source cannot establish rollback. The host never retries a write.
 
 Run `python -E -S -B -m demo.inquiry_lab serve --order` after building the frontend. Read strategy replays 16 synthetic saves. Compare fixed orders, a rule that checks the more frequently missing source first, and recorded DeepSeek Flash actions. In case 7, retrieve both case files and select them under Original files → ConfigCenter. The current state, explicit rollback and absent original history together establish rollback. Try different historical gap counts under the verified review. This local comparison neither contacts a model nor authorizes a retry.
 

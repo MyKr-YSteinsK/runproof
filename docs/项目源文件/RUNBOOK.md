@@ -1,5 +1,7 @@
 # RunProof 运行与恢复
 
+**[复核一次补查](../project/AGENT_LAB.md#停手后只补查一次)**。在「取证策略」切换新 12 案，先对比第 1、2 案，再看第 9 案。命令行使用 `demo.config_inquiry recover`，默认补查次数为 0。可用 `python -E -S -B -m unittest -v ci.test_inquiry_recovery` 复跑，无需模型或业务库。
+
 **[比较取证策略](../project/AGENT_LAB.md#取证策略)**。构建后执行 `python -E -S -B -m demo.inquiry_lab serve --order`。第 7 案可下载配对原件核对回滚。离线回归运行 `python -E -S -B -m unittest -v ci.test_evidence_order`，无需密钥。
 
 **[直接复核 ConfigCenter 或 ACGN 原件](../project/AGENT_LAB.md#原件复核)**。按下方命令构建前端后，执行 `python -E -S -B -m demo.inquiry_lab serve --native`。选择系统，载入示例并按「核对」。要独立重开，带上当时的原件、补件、可选的只读调查轨迹及已下载的复核单。保留字节原样，不要另存改编码。

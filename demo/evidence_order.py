@@ -3,6 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from integrations.config_center import inquiry_facts as facts
+from integrations.config_center import inquiry_recovery
 from integrations.openjiuwen.inquiry import wire
 from integrations.openjiuwen.inquiry.sources import DECISIONS, canonical, digest, fields, need, strict
 
@@ -10,6 +11,9 @@ SCHEMA = "runproof.evidence-order.v1"
 RECORDING = Path(__file__).with_name("order_recording.json")
 RECORDING_SHA256 = "6ce4a8dcc241377ba62dc964d983cd0feac33a4b8b545f5944c2be4abc93cb42"
 DECK = "5d510ee153b8950126a67a11e5ce1b16b44c89a1d8e8c3e51b48eb35b6b4e610"
+RECOVERY_DECK = "9777d7e53d11c84c36c4d68c3ae06d7a422a929918728b0526dd1685d502512a"
+RECOVERY_RECORDING = Path(__file__).with_name("recovery_recording.json")
+RECOVERY_SHA256 = "9ec6c516e70550361b8ce9a602ee956034e130747f0266a209744f1260e8741b"
 
 PROMPT = (
     "Investigate one synthetic configuration save. Use the select function exactly once, no prose. "
@@ -39,9 +43,11 @@ def payload(view, prior):
     return body
 
 
-def alias(number):
+def alias(number, *, cohort="original"):
     # Independent of the outcome and snapshot. Different cases cannot share a meter.
-    return "C-" + digest([SCHEMA, number])[:20].upper()
+    need(cohort in ("original", "recovery"), "COHORT")
+    identity = [SCHEMA, number] if cohort == "original" else [SCHEMA, cohort, number]
+    return "C-" + digest(identity)[:20].upper()
 
 
 def receipt_first(view):
@@ -68,11 +74,11 @@ def adaptive(prior):
     return receipt_first if prior["receipt"] > prior["current"] else facts.choose
 
 
-def run(case, select):
-    return facts._run(case["intent"], case["snapshot"], select, alias(case["id"]))
+def run(case, select, *, cohort="original"):
+    return facts._run(case["intent"], case["snapshot"], select, alias(case["id"], cohort=cohort))
 
 
-def replay(case, entry, ids):
+def replay(case, entry, ids, *, cohort="original"):
     fields(entry, "id", "source_sha256", "turns")
     steps = entry["turns"]
     need(type(steps) is list and 1 <= len(steps) <= 4 and entry["id"] == case["id"], "TURN_COUNT")
@@ -88,7 +94,7 @@ def replay(case, entry, ids):
         ids.add(identity)
         return step["action"]
 
-    report = run(case, select)
+    report = run(case, select, cohort=cohort)
     need(entry["source_sha256"] == report["source_sha256"] and len(report["steps"]) == len(steps),
          "WRONG_RECORDING")
     return report
@@ -102,7 +108,7 @@ def score(report, expected, meters=()):
                 nano=sum(m["peak_nano_cny"] for m in meters))
 
 
-def compare(cases, entries):
+def compare(cases, entries, *, cohort="original"):
     need(type(entries) is list and len(entries) <= len(cases), "RECORD_COUNT")
     ids, rows = set(), []
     for number, case in enumerate(cases, 1):
@@ -111,19 +117,24 @@ def compare(cases, entries):
         strategies = {"current": facts.choose, "receipt": receipt_first, "adaptive": adaptive(case["prior"])}
         routes = {}
         for name, select in strategies.items():
-            report = run(case, select)
+            report = run(case, select, cohort=cohort)
             verdict = report["verdict"]
             need(verdict["status"] == {"confirmed": "CONFIRMED_COMMITTED", "rolled_back": "CONFIRMED_ROLLED_BACK",
                                       "hold": "NEEDS_REVIEW"}[expected], "CASE_DRIFT")
             routes[name] = score(report, expected)
+        row = dict(id=number, source=case["source"], source_sha256=report["source_sha256"],
+                   prior=case["prior"], expected=expected, reason=verdict["reason"], routes=routes)
         if number <= len(entries):
             entry = entries[number - 1]
-            measured = replay(case, entry, ids)
+            measured = replay(case, entry, ids, cohort=cohort)
             routes["deepseek"] = score(measured, expected, [t["meter"] for t in entry["turns"]])
-        rows.append(dict(id=number, source=case["source"], source_sha256=report["source_sha256"],
-                         prior=case["prior"], expected=expected,
-                         reason=verdict["reason"], routes=routes))
-    return {"schema": SCHEMA, "rows": rows}
+            followup = inquiry_recovery.recover(case["intent"], case["snapshot"], measured,
+                                                report_sha256=digest(measured), extra_reads=1)
+            summary = {key: followup[key] for key in ("read", "reason", "decision", "finding")}
+            summary["blind_reads"] = int(measured["proposal"] == "hold" and bool(measured["unchecked"]))
+            row["rescue"] = summary
+        rows.append(row)
+    return {"schema": SCHEMA, "cohort": cohort, "rows": rows}
 
 
 def _local(body):
@@ -152,26 +163,49 @@ def _local(body):
                 first="receipt" if pick is receipt_first else "current")
 
 
+def _deck(cohort):
+    from demo import order_cases, recovery_cases
+    if cohort == "original":
+        deck, expected = order_cases.cases(), DECK
+    else:
+        need(cohort == "recovery", "COHORT")
+        deck, expected = recovery_cases.cases(), RECOVERY_DECK
+    need(digest(deck) == expected, "CASE_DRIFT")
+    return deck
+
+
+def _entries(cohort):
+    path, pin = (RECORDING, RECORDING_SHA256) if cohort == "original" else (RECOVERY_RECORDING, RECOVERY_SHA256)
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        raise ValueError("RECORDING_UNAVAILABLE") from None
+    need(sha256(raw).hexdigest() == pin, "RECORDING_CHANGED")
+    return strict(raw)
+
+
 def command(body):
     need(type(body) is dict, "INVALID_ORDER")
     if isinstance(body.get("order"), dict):
         return _local(body)
-    from demo.order_cases import cases
-    deck = cases()
-    need(digest(deck) == DECK, "CASE_DRIFT")
-    if body.get("order") == "originals":
+    if body.get("order") in ("originals", "trace"):
         fields(body, "order", "id", "source_sha256")
         number = body["id"]
-        need(type(number) is int and 1 <= number <= len(deck), "UNKNOWN_EXAMPLE")
-        case = deck[number - 1]
-        pair = [case["intent"], case["snapshot"]]
-        need(case["id"] == number and digest(pair) == body["source_sha256"], "WRONG_CASE")
-        return dict(intent=canonical(pair[0]).decode(), readback=canonical(pair[1]).decode())
-    fields(body, "order")
+        need(type(number) is int and number >= 1, "UNKNOWN_EXAMPLE")
+        for cohort in ("original", "recovery"):
+            deck = _deck(cohort)
+            if number <= len(deck):
+                case = deck[number - 1]
+                pair = [case["intent"], case["snapshot"]]
+                if case["id"] == number and digest(pair) == body["source_sha256"]:
+                    if body["order"] == "trace":
+                        entry = _entries(cohort)[number - 1]
+                        original = replay(case, entry, set(), cohort=cohort)
+                        return dict(raw=canonical(original).decode(), sha256=digest(original))
+                    return dict(intent=canonical(pair[0]).decode(), readback=canonical(pair[1]).decode())
+        raise ValueError("WRONG_CASE")
+    fields(body, "order", *(["cohort"] if "cohort" in body else []))
     need(body["order"] is True, "ORDER_ONLY")
-    try:
-        raw = RECORDING.read_bytes()
-    except OSError:
-        raise ValueError("RECORDING_UNAVAILABLE") from None
-    need(sha256(raw).hexdigest() == RECORDING_SHA256, "RECORDING_CHANGED")
-    return compare(deck, strict(raw))
+    cohort = body.get("cohort", "original")
+    deck = _deck(cohort)
+    return compare(deck, _entries(cohort), cohort=cohort)

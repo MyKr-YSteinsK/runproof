@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-692 停手后的只读补查](https://github.com/MyKr-YSteinsK/runproof/issues/581) · [复算说明](../project/AGENT_LAB.md#停手后只补查一次)。本机 `.local/rpf-692/` 下，`cases/seal.json` 固定新案例与预期，`main/live/entries.json` 是脱敏实测记录，`main/benchmark.json` 对比两组逐笔补查，`main/crosscheck.json` 为 240 组组合复验。浏览器下载件在 `main/qa02/`，命令与退出码在 `main/cli02/commands.jsonl`，最终检出和检查在 `main/delivery.json`。只读复核无需使用在线账本。
+
 [RPF-691 取证策略](https://github.com/MyKr-YSteinsK/runproof/issues/580) · [复跑](../project/AGENT_LAB.md#取证策略)。本机 `.local/rpf-691/` 下，`cases/seal.json` 固定案例和预期，`main/live/entries.json` 为脱敏动作和用量，`main/qa03/` 含第 7 案实际下载件及复查画面，`main/delivery.json` 记录最终检出和验证。保留原账本与私有调用记录，日常复核只运行离线测试。
 
 [RPF-690 原件复核](https://github.com/MyKr-YSteinsK/runproof/issues/579) · [重开方法](../project/AGENT_LAB.md#原件复核)。本机 `.local/rpf-690/` 下，`main/delivery.json` 汇总交付。预期和独立复核见 `facts/seal.json`、`facts/cli02/checked.json` 与 `facts/cli02/commands.json`。网页与命令行共用的原件在 `facts/supp/`，所附轨迹在 `main/sdk01/facts.json`，比较 `main/with-sdk/review.json` 与 `main/qa03/review.json`。实际页面和走查见 `main/qa03/`、`main/qa03.log`。保留较早的模式切换和端口失败记录。

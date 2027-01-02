@@ -35,6 +35,15 @@ def parser():
     verify = commands.add_parser("verify", help="replay recorded actions offline", allow_abbrev=False)
     verify.add_argument("folder", type=Path)
     verify.add_argument("report_sha256")
+    recover = commands.add_parser("recover", help="replay a pinned Agent stop with at most one extra read",
+                                  allow_abbrev=False)
+    for name in ("intent", "snapshot", "report"):
+        recover.add_argument("--" + name, nargs=2, action=Once, required=True, metavar=("FILE", "SHA256"))
+    recover.add_argument("--extra-reads", choices=("0", "1"), action=Once, help="default 0")
+    recover.add_argument("--unavailable", choices=facts.READS, action=Once)
+    output = recover.add_mutually_exclusive_group()
+    output.add_argument("--out", type=Path, action=Once, help="new directory under .local")
+    output.add_argument("--check", nargs=2, action=Once, metavar=("RECOVERY", "SHA256"))
     return cli
 
 
@@ -76,10 +85,9 @@ def material(files, controller):
     return intent, shot, previous
 
 
-def record(args):
-    files, controller, extra = {}, None, {}
-    if args.out:
-        out = Path(os.path.abspath(args.out))
+def check_output(path):
+    if path:
+        out = Path(os.path.abspath(path))
         local = case.ROOT / ".local"
         need(out.is_relative_to(local) and out != local, "OUTPUT_SCOPE")
         if out.parent != local:
@@ -88,8 +96,36 @@ def record(args):
             if parent == local:
                 break
             need(not any(os.path.lexists(parent / name) for name in
-                         ("intent.json", "facts.json", "case.json", "report.json", "private.json")),
+                         ("intent.json", "facts.json", "case.json", "report.json", "private.json", "recovery.json")),
                  "INSIDE_EVIDENCE")
+
+
+def recover(args):
+    from integrations.config_center import inquiry_recovery
+    check_output(args.out)
+    raw = {k: pinned(*getattr(args, k)) for k in ("intent", "snapshot", "report")}
+    intent, snapshot, report = (strict(raw[k]) for k in ("intent", "snapshot", "report"))
+    pins = {k: sha256(v).hexdigest() for k, v in raw.items()}
+    need(canonical(report) == raw["report"], "NON_CANONICAL_REPORT")
+    result = inquiry_recovery.recover(intent, snapshot, report, report_sha256=pins["report"],
+                                      extra_reads=int(args.extra_reads or 0),
+                                      unavailable=[args.unavailable] if args.unavailable else [])
+    packet = canonical({"files": pins, "recovery": result})
+    need(len(packet) <= evidence.MAX_ARTIFACT_BYTES, "RECOVERY_SIZE")
+    if args.check:
+        need(pinned(*args.check) == packet, "RECOVERY_MISMATCH")
+    if args.out:
+        folder = case.new_target(args.out, "recovery", None)
+        fixture.write(folder / "recovery.json", packet)
+    return {key: result[key] for key in ("read", "reason", "finding", "decision", "writes_authorized")} | {
+        "original_proposal": report["proposal"], "original_decision": report["decision"],
+        "recovery_sha256": sha256(packet).hexdigest(), "rechecked": bool(args.check),
+        "issuer_verified": False, "provider_requests": 0}
+
+
+def record(args):
+    files, controller, extra = {}, None, {}
+    check_output(args.out)
     if args.command == "review":
         need(not args.supplement or args.snapshot, "ORIGINAL_SNAPSHOT_REQUIRED")
         files["intent.json"] = pinned(*args.intent)
@@ -157,9 +193,15 @@ def verify(folder, pin):
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        result = verify(args.folder, args.report_sha256) if args.command == "verify" else record(args)
+        if args.command == "recover":
+            result = recover(args)
+        elif args.command == "verify":
+            result = verify(args.folder, args.report_sha256)
+        else:
+            result = record(args)
         code = 2 if result["decision"] == "hold" else 0
-    except (ValueError, OSError, RuntimeError, sqlite3.Error, subprocess.SubprocessError, RecursionError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, OverflowError, RuntimeError, sqlite3.Error,
+            subprocess.SubprocessError, RecursionError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) and str(exc).isidentifier() else "CHECK_FAILED"
         result, code = {"status": "REJECTED", "reason": reason, "writes_authorized": False}, 3
     print(json.dumps(result, sort_keys=True))

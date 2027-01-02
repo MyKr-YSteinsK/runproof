@@ -1,5 +1,7 @@
 # RunProof 当前状态
 
+**2027-01-02 · [RPF-692](https://github.com/MyKr-YSteinsK/runproof/issues/581) [停手后的一次补查](AGENT_LAB.md#停手后只补查一次)**。工作台可对比模型原提议、宿主补查和独立裁决，下载三份文件离线复核。DeepSeek 新 12 案中原提议符合预期 8 项，核验后 9 项，补读 6 次后 12 项。含三笔矛盾历史，全部保留人工复核。[限制与对照](STAGE_CLOSEOUT.md#停手后的一次补查) · [证据入口](../项目源文件/HANDOFF_INDEX.md)。下一步用独立接入方的版本化业务变更验证补查能否跨业务复用。
+
 **2027-01-02 · [RPF-691](https://github.com/MyKr-YSteinsK/runproof/issues/580) [取证策略](AGENT_LAB.md#取证策略)**。工作台按同案比较两种固定顺序、自适应和 DeepSeek 实测回放，可下载原件独立复核，也能用自己的配置快照试算。16 案自适应读取 26 次，反转历史频次后需 33 次。模型第 7 案提前停手。[对照和局限](STAGE_CLOSEOUT.md#先查什么会影响调查成本) · [回执](../项目源文件/HANDOFF_INDEX.md)。下一步验证模型停手后何时值得补读历史，保留缺证时的人工复核。
 
 **2027-01-02 · [RPF-690](https://github.com/MyKr-YSteinsK/runproof/issues/579) [原件复核](AGENT_LAB.md#原件复核)**。配置保存和 ACGN 作品详情可在网页选择原件，核对后换人重开。配置支持补件前后对照和按原件重放已有只读 Agent 轨迹。ACGN 仅核对现状。41 组输入、55 次 CLI 和实际 openJiuwen 轨迹已在本机核对。[结果和局限](STAGE_CLOSEOUT.md#原生材料保留专用核验) · [证据入口](../项目源文件/HANDOFF_INDEX.md)。下一步在新样本上比较自适应取证的误判和成本。
