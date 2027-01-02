@@ -91,6 +91,28 @@ python -E -S -B -m demo.config_inquiry review --intent INTENT SHA256 --snapshot 
 
 只接收 `review` 的只读记录。带派发控制器的 `start` 记录仍须按原目录用 `demo.config_inquiry verify` 核对。重放会核对每个动作和当步可见信息，文件中的引擎声明无法单独证明执行者身份。来源、签发者和业务事实的真实性需要独立核实。
 
+## 同一笔变更给不给提示
+
+按上方步骤构建后，运行 `python -E -S -B -m demo.inquiry_lab serve --trial`，打开本机地址。也可在工作台选择「模型复查」。左侧选择业务，右侧并排看 DeepSeek Flash 每次查了什么、记录显示什么、最后提了什么建议。高亮标出第一次分歧。展开「查看原始证据」核对请求号、版本和字段。
+
+1. **第 2 笔采购。** 无提示时只查回执和现状，模型建议确认。提示关注历史后查到零条记录，改为停手。两边都查了两次。
+2. **第 1 笔酒店预订。** 第 12 版订两晚，第 13 版改成三晚。提示组漏查回执，提前停手。无提示组查齐三处，正确确认第 12 版的提交。
+3. **第 3 笔权限。** 两边都读到不属于原请求的回执，却仍然建议确认。独立核验拦下两次判断。
+4. **第 5 笔发货。** 无提示组最后一次回答未通过工具调用校验，没有合法提议。有提示组直接建议重发，系统拒绝执行。两次尝试均计入总成本，这笔不进入配对比较。
+
+模型每步只看到请求标签、版本、上游原提议和已经取得的观察。两组都有复查任务，提示组另有初审给出的 `focus`。字段名和原值留在本机，模型按类型和相等关系判断。页面上的中文解读和完整证据供人复查。上游原提议来自预设业务输入。模型提出的重发只能记录，不存在对应的业务执行工具。
+
+### 独立复算整组记录
+
+点「下载整组记录」，把文件原样放到可信源码的 `.local/` 下。本版报告指纹在下方命令中。仅检查文件自己算出的摘要无法发现文件与摘要同时被替换。
+
+```sh
+python -E -S -B -m demo.feedback_trial --verify .local/runproof-feedback-trial.json 7f66a4f58a003adde4bc47c8e20eaf0505d59aa6c1833782cbe22fb358c5812a
+python -E -S -B -m demo.feedback_trial --out .local/trial-replay
+```
+
+第一条成功时输出 `verified: true`，检查输入、动作、各步可见信息、用量和裁决。第二条在新目录重建记录。已核对 openJiuwen 环境时可在第二条命令加 `--sdk-python` 和解释器绝对路径，重新调度 23 条已完成轨迹。无效轨迹只从已有记录核对，不让 SDK 虚构结束动作。两种复算都不再向模型提问。复算成功表示与仓内固定记录相符，不证明供应商身份、真实业务结果或每次运行都会如此。
+
 ## 让 Agent 带着反馈复查
 
 构建后执行 `python -E -S -B -m demo.inquiry_lab serve --changes`，打开本机地址并载入示例。点「本机纠正整批」，再切换左侧记录。上方的筛选和判断保留原提议，复查面板单列修正结果。打开工单 OPS-02，读回看起来已经结单，但查不到原回执，仍需人工追查。库存 INV-01 可确认当时写入了 48 件，不能再说现在仍是 48 件。
@@ -237,6 +259,8 @@ python -E -S -B -m demo.inquiry_lab serve --config-review .local/save-a REPORT_S
 - [独立 MCP 连接器](../../community/openjiuwen/ECOSYSTEM.md)用于复核退款重发建议的位置。它接受自己的交接格式，不直接读取本页的 lab.json。
 
 ## English
+
+Run `python -E -S -B -m demo.inquiry_lab serve --trial` after the frontend build. **Model review** replays DeepSeek Flash choices and openJiuwen tool dispatches for 12 synthetic changes. Both runs reviewed the same upstream proposal. Only the guided run received a focus hint. Of 11 complete pairs, two improved and one regressed. Case 5 includes one invalid tool response and one blocked retry proposal. All calls count toward usage. Download the record and use the [pinned replay commands](#独立复算整组记录) to check it offline. No new model calls are made.
 
 In Change review, load the examples and select **Revise batch locally**. Inventory INV-01 illustrates a verified original commit whose current values have changed. Save both the input template and the trace. Import the same input, then select **Replay trace**. The browser runs local rules and can check an external trace without executing client code. To try a separate process, follow the [PowerShell example](#外部程序如何回答) and replace only the [client's decision function](../../community/openjiuwen/examples/change_reviewer.py). The host has already checked the submitted evidence. The hint and read counts describe a guided correction, not a blind trial. No write can be retried.
 

@@ -6,6 +6,8 @@
 
 **Can an Agent correct a blocked proposal?** In Change review, load the examples and select **Revise batch locally**. Compare the original proposal with the evidence requested and the revised decision. [Connect an external client](docs/project/AGENT_LAB.md#english) and replay the saved trace offline.
 
+**Can a hint make a model less reliable?** In [Model review](docs/project/AGENT_LAB.md#english), compare two recorded DeepSeek Flash investigations of the same change, dispatched through openJiuwen. In case 2 the hint led to the missing history. In case 1 the model skipped a receipt and stopped too soon. Replay both locally without a key.
+
 ## Compare two Agent versions
 
 From a trusted checkout with CPython 3.11 or 3.12, try the offline comparison. Use a fresh output directory.

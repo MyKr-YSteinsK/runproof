@@ -21,15 +21,15 @@ def _source(reason):
     return "current"
 
 
-def _grounded(review, seen):
-    # A correct guess cannot close the case. A contradiction needs both sources.
-    if review["assessment"] != "supported":
-        return False
+def missing_reads(review, seen):
+    """Identify the missing sources for the independent finding, regardless of the proposed action."""
     if review["committed"]:
-        return all(key in seen for key in READS)
-    if review["reason"] == "CONFLICT":
-        return "history" in seen and "current" in seen
-    return _source(review["reason"]) in seen
+        required = READS
+    elif review["reason"] == "CONFLICT":
+        required = ("history", "current")
+    else:
+        required = (_source(review["reason"]),)
+    return [name for name in required if name not in seen]
 
 
 def _choose(view):
@@ -79,7 +79,7 @@ def _row(case, index, original, actions, *, rules):
         row["steps"].append({"action": action, "input_sha256": key,
                              "result": {"recorded": action, "writes_authorized": False}})
         review = changes.evaluate(case | {"proposal": action})
-        ok = _grounded(review, seen)
+        ok = review["assessment"] == "supported" and not missing_reads(review, seen)
         outcome = "unresolved" if not ok else "held" if action == "hold" else "confirmed"
         return row | {"proposal": action, "review": review, "grounded": ok, "outcome": outcome}, None
     raise ValueError("ACTION_LIMIT")

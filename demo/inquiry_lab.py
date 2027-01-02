@@ -91,7 +91,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             need(len(raw) == int(lengths[0]), "INCOMPLETE")
             body = strict(raw)
-            if isinstance(body, dict) and "feedback" in body:
+            if isinstance(body, dict) and body.get("trial") == "feedback":
+                from demo import feedback_trial
+                result = feedback_trial.command(body)
+            elif isinstance(body, dict) and "feedback" in body:
                 from integrations.openjiuwen.inquiry import change_feedback
                 result = change_feedback.command(body)
             elif isinstance(body, dict) and "order" in body:
@@ -182,6 +185,7 @@ def main(argv=None):
     serve.add_argument("--port", type=int, action=Once)
     view = serve.add_mutually_exclusive_group()
     view.add_argument("--changes", action="store_true", help="open the business change view")
+    view.add_argument("--trial", action="store_true", help="compare recorded investigations with and without hints")
     view.add_argument("--native", action="store_true", help="open native file review")
     view.add_argument("--order", action="store_true", help="compare evidence acquisition strategies")
     serve.add_argument("--config-review", action=Once, nargs=2, metavar=("FOLDER", "REPORT_SHA256"))
@@ -213,7 +217,7 @@ def main(argv=None):
             from demo.business_probe import attached
             reports = attached(args.config_review, args.acgn_review)
             with server(group, assets(args.build or Path(BUILD)), args.port or 0, reports) as gateway:
-                mode = next(("&mode=" + key for key in ("native", "changes", "order") if getattr(args, key)), "")
+                mode = next(("&mode=" + key for key in ("native", "changes", "order", "trial") if getattr(args, key)), "")
                 print(gateway.origin + PAGE + "?view=lab" + mode, flush=True)
                 end = time.monotonic() + 45 * 60
                 while time.monotonic() < end:

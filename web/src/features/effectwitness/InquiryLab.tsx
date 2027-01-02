@@ -5,6 +5,7 @@ import BusinessProbe from "./BusinessProbe";
 import ChangeReview from "./ChangeReview";
 import NativeReview from "./NativeReview";
 import EvidenceOrder from "./EvidenceOrder";
+import FeedbackTrial from "./FeedbackTrial";
 import { compare, importBody, policies, reportFile, type Lab, type Pair, type Policy, type Route } from "./inquiryLabApi";
 import "./inquiryLab.css";
 
@@ -168,7 +169,7 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
   const { t, select } = labels(zh);
   const [mode, setMode] = useState(() => {
     const view = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode");
-    return view === "changes" || view === "native" || view === "order" ? view : "compare";
+    return view === "changes" || view === "native" || view === "order" || view === "trial" ? view : "compare";
   });
   const [left, setLeft] = useState<Policy>("script");
   const [right, setRight] = useState<Policy>("adaptive");
@@ -215,8 +216,11 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
         <button aria-pressed={mode === "changes"} onClick={() => setMode("changes")}><Icon name="database" />{t("业务变更调查", "Change review")}</button>
         <button aria-pressed={mode === "native"} onClick={() => setMode("native")}><Icon name="file" />{t("原件复核", "Original files")}</button>
         <button aria-pressed={mode === "order"} onClick={() => setMode("order")}><Icon name="branch" />{t("取证策略", "Read strategy")}</button>
+        <button aria-pressed={mode === "trial"} onClick={() => setMode("trial")}><Icon name="agent" />{t("模型复查", "Model review")}</button>
       </div>
-      <p>{mode === "order" ? t("配置保存超时，先查哪份证据？每案最多查三次。合成案例只作离线对照，模型记录仅回放，不写入业务系统。",
+      <p>{mode === "trial" ? t("同一笔变更交给 DeepSeek 复查两次。只有一组收到初审给出的核查方向。这里回放已保存的选择，不调用模型或写入业务系统。",
+        "DeepSeek reviewed each change twice. Only one run received a hint from the initial check. Replay saved choices with no new calls or business writes.")
+        : mode === "order" ? t("配置保存超时，先查哪份证据？每案最多查三次。合成案例只作离线对照，模型记录仅回放，不写入业务系统。",
         "Which evidence should you read first after a save timeout? Up to three reads per case. Synthetic cases and recorded model runs only. No live calls or writes.")
         : mode === "native" ? t("用原始 JSON 核对一次操作，或带上旧复核单重新验证。只选脱敏文件，核对时仅发往本机服务。",
         "Verify one operation from its original JSON files or reopen a saved review. Use sanitized files only. Checks send data to the local service.")
@@ -262,5 +266,6 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
     <div hidden={mode !== "changes"}><ChangeReview zh={zh} /></div>
     <div hidden={mode !== "native"}><NativeReview zh={zh} /></div>
     <div hidden={mode !== "order"}><EvidenceOrder active={mode === "order"} zh={zh} /></div>
+    <div hidden={mode !== "trial"}><FeedbackTrial active={mode === "trial"} zh={zh} /></div>
   </div>;
 }

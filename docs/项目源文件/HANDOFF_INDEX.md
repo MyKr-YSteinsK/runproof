@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-694 模型复查](https://github.com/MyKr-YSteinsK/runproof/issues/583) · [复算步骤](../project/AGENT_LAB.md#独立复算整组记录)。仓内 `demo/feedback_cases.json` 与 `demo/feedback_recording.json` 固定输入和脱敏动作。本机 `.local/rpf-694/` 中，`cases/seal.json` 固定预期，`main/dry/` 是离线演练。实测前 31 次见 `main/live/` 和 `main/live.log`，续做从 `main/remaining/prior.json` 对应的已核记录开始，`main/remaining/entries.json` 汇总全部 24 条轨迹。见 `main/accounted.json`、`main/sdk/`、`main/qa02/` 和 `main/delivery.json`。不要重启采集或用演练替换实测。
+
 [RPF-693 外部提议纠正](https://github.com/MyKr-YSteinsK/runproof/issues/582) · [复核步骤](../project/AGENT_LAB.md#外部程序如何回答)。本机 `.local/rpf-693/` 下，`cases/seal.json` 绑定 24 笔输入和预期，`main/bench02/` 保存三组独立进程的原记录、`commands.jsonl` 与 `results.json`。浏览器原始下载和画面见 `main/qa01/`，离线复算见 `main/recheck.log`，组合检查见 `main/matrix02.json`，最终检出见 `main/delivery.json`。私有状态不交给客户端。
 
 [RPF-692 停手后的只读补查](https://github.com/MyKr-YSteinsK/runproof/issues/581) · [复算说明](../project/AGENT_LAB.md#停手后只补查一次)。本机 `.local/rpf-692/` 下，`cases/seal.json` 固定新案例与预期，`main/live/entries.json` 是脱敏实测记录，`main/benchmark.json` 对比两组逐笔补查，`main/crosscheck.json` 为 240 组组合复验。浏览器下载件在 `main/qa02/`，命令与退出码在 `main/cli02/commands.jsonl`，最终检出和检查在 `main/delivery.json`。只读复核无需使用在线账本。

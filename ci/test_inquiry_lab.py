@@ -182,6 +182,12 @@ class Lab(unittest.TestCase):
                 trace["rows"][0]["steps"][0]["result"] = None
                 self.assertEqual(post(canonical(correction | {"trace": trace}))[0], 400)
                 self.assertEqual(post(canonical(correction | {"client": "unexpected"}))[0], 400)
+                status, trial = post(b'{"trial":"feedback"}')
+                self.assertEqual(status, 200)
+                self.assertEqual(trial["schema"], "runproof.feedback-trial.v1")
+                self.assertEqual(trial["new_provider_requests"], 0)
+                self.assertEqual(trial["summary"]["blind"]["invalid"], 1)
+                self.assertEqual(post(b'{"trial":"feedback","send":true}')[0], 400)
                 self.assertEqual(post(b'{"probe":"acgn","condition":"clean"}')[1]["decision"], "matches")
                 status, comparison = post(b'{"order":true}')
                 self.assertEqual(status, 200)

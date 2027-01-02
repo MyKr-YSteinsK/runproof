@@ -1,5 +1,7 @@
 # RunProof 运行与恢复
 
+**[查看模型复查](../project/AGENT_LAB.md#同一笔变更给不给提示)**。构建后运行 `python -E -S -B -m demo.inquiry_lab serve --trial`。先看第 2 笔，再看第 1 和第 5 笔。执行 `python -E -S -B -m unittest -v ci.test_feedback_trial` 验证固定记录。网页和复算命令均无需密钥。
+
 **[复核 Agent 的新提议](../project/AGENT_LAB.md#让-agent-带着反馈复查)**。构建后运行 `python -E -S -B -m demo.inquiry_lab serve --changes`。载入示例，点「本机纠正整批」，切换库存 INV-01 与工单 OPS-02。独立程序通过 `demo.change_feedback` 按轮取证，恢复时保留原输入和该轮私有文件及指纹。回归使用 `python -E -S -B -m unittest -v ci.test_change_feedback`。
 
 **[复核一次补查](../project/AGENT_LAB.md#停手后只补查一次)**。在「取证策略」切换新 12 案，先对比第 1、2 案，再看第 9 案。命令行使用 `demo.config_inquiry recover`，默认补查次数为 0。可用 `python -E -S -B -m unittest -v ci.test_inquiry_recovery` 复跑，无需模型或业务库。

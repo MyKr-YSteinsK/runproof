@@ -1,5 +1,7 @@
 # RunProof 当前状态
 
+**2027-01-02 · [RPF-694](https://github.com/MyKr-YSteinsK/runproof/issues/583) · [模型复查](AGENT_LAB.md#同一笔变更给不给提示)**。新增 DeepSeek Flash 和 openJiuwen 的跨业务调查对照。11 笔完整配对中，有提示时查询从 28 次降至 21 次，有据判断从 5 笔增至 6 笔，全部为转人工。第 5 笔单列无效回复与一次被拦截的重发提议。[对照边界](STAGE_CLOSEOUT.md#提示改变了模型先查什么) · [实测与复算记录](../项目源文件/HANDOFF_INDEX.md)
+
 **2027-01-02 · [RPF-693](https://github.com/MyKr-YSteinsK/runproof/issues/582) · [让 Agent 带着反馈复查](AGENT_LAB.md#让-agent-带着反馈复查)**。工作台可以保留原提议，查看补查过程和新判断，也能导入独立客户端的纠正记录。新 24 笔中 5 笔原判有据，补查后确认 7 笔、转人工 12 笔。固定顺序读 49 次，按反馈先查问题来源读 37 次。均为合成输入和离线规则。[对照和局限](STAGE_CLOSEOUT.md#提议被拦后怎样修正) · [证据索引](../项目源文件/HANDOFF_INDEX.md)
 
 从 [Agent 工作台](AGENT_LAB.md) 进入[版本化业务变更](AGENT_LAB.md#业务变更调查)、[ConfigCenter 和 ACGN 原件核对](AGENT_LAB.md#原件复核)、[取证策略](AGENT_LAB.md#取证策略)和[历史模型停手后的宿主补查](AGENT_LAB.md#停手后只补查一次)。[此前各轮交付](../history/MAINTENANCE_ARCHIVE.md#2027-01-02-跨业务调查与取证策略)
@@ -37,8 +39,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-本轮本机已通过独立进程、离线复算、错批拒绝与浏览器下载检查。远端检出、产品 CI 和 Canonical 分别见 [RPF-693 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/582)。源码推送不代表发布。
+本轮本机已核对 76 次模型调用、SDK 工具调度、独立复算和浏览器下载。远端检出、产品 CI 和 Canonical 分别见 [RPF-694 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/583)。源码推送不代表发布。
 
 ## 当前风险与下一阶段
 
-优先验证第三方 Agent 收到反馈后能否真正改变查询选择。对同一批新输入比较有无反馈，分别看确认、转人工、未解决和额外读取。网页只读已提供材料。历史模型样本中的未知用量仍保留，不补发原请求。RPF-74 的历史反例保留。
+优先检查模型明知请求不符却确认、漏查关键证据和无效工具回复。下一步在相同输入上比较只提示方向与明确指出证据差异，保留原始判断，单列可确认却停手的样本。网页只读已有材料。其他历史样本中的未知用量仍保留，不补发原请求。RPF-74 的历史反例保留。
