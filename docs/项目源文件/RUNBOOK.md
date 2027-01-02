@@ -1,5 +1,7 @@
 # RunProof 运行与恢复
 
+**[直接复核 ConfigCenter 或 ACGN 原件](../project/AGENT_LAB.md#原件复核)**。按下方命令构建前端后，执行 `python -E -S -B -m demo.inquiry_lab serve --native`。选择系统，载入示例并按「核对」。要独立重开，带上当时的原件、补件、可选的只读调查轨迹及已下载的复核单。保留字节原样，不要另存改编码。
+
 **[Agent 故障评测与版本复测](../project/AGENT_LAB.md)**。首次从干净目录安装 Web 依赖，执行 `npm run build -- --outDir .local/inquiry-lab/dist`，再用 `python -E -S -B -m demo.inquiry_lab serve` 打开本机地址。无前端依赖时可用 `demo.inquiry_lab compare` 启动命令行对照。外部接入只交当轮公开问题和指纹，保留私有状态。原退款台仍可独立使用。
 
 **接班复核**。展开订单台的「接班复核」，按原因找单，点「标已读」或「接手」。进度保存在同一工作清单。重开时先看「记录更新，待复核」，检查后续调查改变了什么。[操作和恢复](../project/REFUND_DESK.md#接班复核)

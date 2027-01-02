@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-690 原件复核](https://github.com/MyKr-YSteinsK/runproof/issues/579) · [重开方法](../project/AGENT_LAB.md#原件复核)。本机 `.local/rpf-690/` 下，`main/delivery.json` 汇总交付。预期和独立复核见 `facts/seal.json`、`facts/cli02/checked.json` 与 `facts/cli02/commands.json`。网页与命令行共用的原件在 `facts/supp/`，所附轨迹在 `main/sdk01/facts.json`，比较 `main/with-sdk/review.json` 与 `main/qa03/review.json`。实际页面和走查见 `main/qa03/`、`main/qa03.log`。保留较早的模式切换和端口失败记录。
+
 [RPF-689 业务变更调查](https://github.com/MyKr-YSteinsK/runproof/issues/578) · [接入说明](../project/AGENT_LAB.md#业务变更调查)。本机 `.local/rpf-689/` 下，`main/delivery.json` 是交付回执，`facts/seal.json` 与 `facts/run01-outcome.json`、`facts/run02-outcome.json` 记录预期、首轮偏差和原样复测。独立三笔预订的输入为 `main/batch2/booking.json`，轨迹为 `main/batch2/bookingsdk/agent.json`。32 案输入为 `facts/blind.json`，轨迹为 `main/batch2/blindsdk/agent.json`。8 案示例用 `engine/sdk02/agent.json`。浏览器记录在 `main/qa3.log` 及同名目录。各组不能互换。
 
 [RPF-688 Agent 故障评测](https://github.com/MyKr-YSteinsK/runproof/issues/577) · [命令与格式](../project/AGENT_LAB.md)。本机 `.local/rpf-688/` 下，`main/delivery.json` 为本次交付回执，`main/soak.jsonl` 为连续对照，`main/retest/rounds.log` 为批次交换。单案对照在 `engine/full/`，配置原件核验在 `facts/accept/checked.json`，连接器实测在 `facts/mcp/checked.json`。实测模型材料留在本机，避免外发预算文件和带本机路径的日志。

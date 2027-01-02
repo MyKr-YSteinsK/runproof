@@ -1,5 +1,7 @@
 # RunProof 当前状态
 
+**2027-01-02 · [RPF-690](https://github.com/MyKr-YSteinsK/runproof/issues/579) [原件复核](AGENT_LAB.md#原件复核)**。配置保存和 ACGN 作品详情可在网页选择原件，核对后换人重开。配置支持补件前后对照和按原件重放已有只读 Agent 轨迹。ACGN 仅核对现状。41 组输入、55 次 CLI 和实际 openJiuwen 轨迹已在本机核对。[结果和局限](STAGE_CLOSEOUT.md#原生材料保留专用核验) · [证据入口](../项目源文件/HANDOFF_INDEX.md)。下一步在新样本上比较自适应取证的误判和成本。
+
 **2027-01-02 · [RPF-689](https://github.com/MyKr-YSteinsK/runproof/issues/578) [业务变更调查](AGENT_LAB.md#业务变更调查)**。可导入有版本的单对象变更，分别看原提交与当前字段，筛选被拦和多余停手的建议，修改条件复算，再用原件独立核对。独立预订程序、8 个示例和预先封存的 32 个跨业务案例均已走通。后者的 openJiuwen 固定策略 71 次查询得到 32 项有据建议，只读现状时为 32 次查询、13 项有据。首轮暴露并修复无关备注引起的误报。[边界与下一步](STAGE_CLOSEOUT.md#业务有版本时分别核对原提交与现状) · [证据索引](../项目源文件/HANDOFF_INDEX.md)。
 
 **2027-01-02 · [RPF-688](https://github.com/MyKr-YSteinsK/runproof/issues/577) [Agent 故障评测](AGENT_LAB.md)**。维护者可接入外部程序，在同一批配置和退款事故里比较原提议、核验后的处置和第一次分歧。独立 Python 客户端跑完 22 案，修复版从 12 项提议正确提高到 22 项，交换顺序找回同样 10 项退步。两者均为固定策略。[本轮证据](STAGE_CLOSEOUT.md#用同一笔事故复测-agent) · [接手与复跑](../项目源文件/HANDOFF_INDEX.md)。

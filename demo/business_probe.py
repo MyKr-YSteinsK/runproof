@@ -83,7 +83,12 @@ def probe(body, reports=None):
             shot = None if mode == "unavailable" else fixture.capture(db, intent, "missing" if mode == "missing" else "present")
         report = inquiry_facts.run_case(intent, shot)
         return inquiry_facts.recheck(intent, shot, report)
-    need(kind == "acgn" and mode in ("clean", "other", "duplicate", "retained", "missing"), "CONDITION")
+    need(kind == "acgn", "CONDITION")
+    return inspect_subject(*subject_example(mode))
+
+
+def subject_example(mode="clean"):
+    need(mode in ("clean", "other", "duplicate", "retained", "missing"), "CONDITION")
     request = {"subjectId": 731, "seasonIndex": 2, "recordYear": 2026, "recordQuarter": 4, "scoreValue": 47}
     row = {"id": 14, **{k: v for k, v in request.items() if k != "seasonIndex"}}
     rows = [row, dict(row, id=15)] if mode == "duplicate" else [row]
@@ -91,7 +96,7 @@ def probe(body, reports=None):
             "libraryStatus": "WATCHED", "recordCount": len(rows), "records": rows, "record": row}
     if mode != "missing":
         data["collection"] = {"collectionType": "WANT"} if mode == "retained" else None
-    return inspect_subject(request, {"code": 0, "data": data})
+    return request, {"code": 0, "data": data}
 
 
 def main():

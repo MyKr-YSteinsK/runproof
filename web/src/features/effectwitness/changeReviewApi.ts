@@ -92,7 +92,7 @@ export async function validateChange(report: ChangeReport) {
   }
 }
 
-export async function postChange(body: string, signal: AbortSignal) {
+export async function postChange(body: string, signal: AbortSignal, native = false) {
   const bytes = utf8.encode(body);
   if (bytes.length > maxChangeBytes) fail("SIZE");
   if (window.location.hostname !== "127.0.0.1") fail("OFFLINE");
@@ -104,6 +104,7 @@ export async function postChange(body: string, signal: AbortSignal) {
   if (result.status === 413) fail("SIZE");
   if (result.status === 400) {
     const detail = await result.json().catch(() => null);
+    if (native && typeof detail?.error === "string" && /^[A-Z_]{2,64}$/.test(detail.error)) fail(detail.error);
     fail(detail?.error === "REPORT_SIZE" ? "SIZE" : "REJECTED");
   }
   if (!result.ok) fail("OFFLINE");

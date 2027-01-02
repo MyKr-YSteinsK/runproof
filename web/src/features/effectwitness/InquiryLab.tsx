@@ -3,6 +3,7 @@ import { Icon } from "../../components/RunProofIcon";
 import { useI18n } from "../../i18n";
 import BusinessProbe from "./BusinessProbe";
 import ChangeReview from "./ChangeReview";
+import NativeReview from "./NativeReview";
 import { compare, importBody, policies, reportFile, type Lab, type Pair, type Policy, type Route } from "./inquiryLabApi";
 import "./inquiryLab.css";
 
@@ -164,8 +165,10 @@ export function Comparison({ lab, zh, rerun }: { lab: Lab; zh: boolean; rerun: (
 export default function InquiryLab({ back }: { back: ReactNode }) {
   const zh = useI18n().locale === "zh-CN";
   const { t, select } = labels(zh);
-  const [changes, setChanges] = useState(() => typeof window !== "undefined"
-    && new URLSearchParams(window.location.search).get("mode") === "changes");
+  const [mode, setMode] = useState(() => {
+    const view = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode");
+    return view === "changes" || view === "native" ? view : "compare";
+  });
   const [left, setLeft] = useState<Policy>("script");
   const [right, setRight] = useState<Policy>("adaptive");
   const [report, setReport] = useState<Lab>();
@@ -207,15 +210,18 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
     {back}
     <header><h1>{t("Agent 故障评测","Agent fault evaluation")}</h1>
       <div className="cr-switch" role="group" aria-label={t("调查方式", "Review mode")}>
-        <button aria-pressed={!changes} onClick={() => setChanges(false)}><Icon name="compare" />{t("22 案对照", "Compare 22 cases")}</button>
-        <button aria-pressed={changes} onClick={() => setChanges(true)}><Icon name="database" />{t("业务变更调查", "Change review")}</button>
+        <button aria-pressed={mode === "compare"} onClick={() => setMode("compare")}><Icon name="compare" />{t("22 案对照", "Compare 22 cases")}</button>
+        <button aria-pressed={mode === "changes"} onClick={() => setMode("changes")}><Icon name="database" />{t("业务变更调查", "Change review")}</button>
+        <button aria-pressed={mode === "native"} onClick={() => setMode("native")}><Icon name="file" />{t("原件复核", "Original files")}</button>
       </div>
-      <p>{changes ? t("导入 Agent 的写入目标与证据，分别核实原提交和当前字段。仅在本机复核，不会写入业务系统。",
+      <p>{mode === "native" ? t("用原始 JSON 核对一次操作，或带上旧复核单重新验证。只选脱敏文件，核对时仅发往本机服务。",
+        "Verify one operation from its original JSON files or reopen a saved review. Use sanitized files only. Checks send data to the local service.")
+        : mode === "changes" ? t("导入 Agent 的写入目标与证据，分别核实原提交和当前字段。仅在本机复核，不会写入业务系统。",
         "Check the original commit and the current values separately using supplied evidence. Local review only, no business writes.")
         : t("比较两种策略在写入超时后的查询和提议，检查独立核验拦下了什么。22 个内置案例只读，历史模型仅回放。",
           "Compare reads and proposals after a timeout. Inspect what verification stopped. The 22 cases are read-only. Model traces are replays.")}</p>
     </header>
-    <div className="il-tools" hidden={changes}><BusinessProbe />
+    <div className="il-tools" hidden={mode !== "compare"}><BusinessProbe />
       <details className="il-guide">
         <summary><Icon name="agent" />{t("接入自己的 Agent","Connect your own Agent")}</summary>
         <h3>{t("批量运行 22 案","Run all 22 cases")}</h3>
@@ -232,7 +238,7 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
           "Share only prompt.json and its digest. Return one action per step, then import route.json. See")} <code>docs/project/INQUIRY_PRACTICE.md</code></p>
       </details>
     </div>
-    <fieldset hidden={changes} disabled={waiting} aria-busy={waiting}>
+    <fieldset hidden={mode !== "compare"} disabled={waiting} aria-busy={waiting}>
       <div className="il-actions">{select(t("基线 A","Baseline A"), left, setLeft)}
         {select(t("候选 B","Candidate B"), right, setRight)}
         <button className="il-go" onClick={() => run(JSON.stringify({left, right}))}><Icon name="play" />{t("对照 22 案","Run 22 cases")}</button>
@@ -249,6 +255,7 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
         {report && t("下方仍为上次成功结果。","Showing the previous successful result.")}</div>}
       {report && <Comparison key={revision} lab={report} zh={zh} rerun={run} />}
     </fieldset>
-    <div hidden={!changes}><ChangeReview zh={zh} /></div>
+    <div hidden={mode !== "changes"}><ChangeReview zh={zh} /></div>
+    <div hidden={mode !== "native"}><NativeReview zh={zh} /></div>
   </div>;
 }

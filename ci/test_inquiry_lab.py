@@ -1,5 +1,6 @@
 """The host must find a regression even when final actions agree. Standard library only."""
 from copy import deepcopy
+import errno
 from contextlib import redirect_stderr
 from hashlib import sha256
 from http.client import HTTPConnection
@@ -97,7 +98,7 @@ class Lab(unittest.TestCase):
             exchange.advance(self.group, state, answers)
 
     def test_ambiguous_source_and_policy_rejected(self):
-        for args in (["compare", "--ri", "adaptive", "--out", "bad"],
+        for args in (["serve", "--native", "--changes"], ["compare", "--ri", "adaptive", "--out", "bad"],
                      ["serve", "--config-review", "a", "b", "--config-review", "c", "d"],
                      ["compare", "--left", "hold", "--left", "script", "--out", "bad"]):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as exc:
@@ -132,6 +133,27 @@ class Lab(unittest.TestCase):
         with self.assertRaises(ValueError):
             lab.command(self.group, {"left": "script", "right": "external"})
 
+    def test_browser_port_retries_only_occupied_automatic_choices(self):
+        busy = OSError(errno.EADDRINUSE, "occupied")
+        ready = object()
+        with patch.object(cli, "LocalGateway", side_effect=[busy, ready]) as bind:
+            self.assertIs(cli._listen(0), ready)
+            addresses = [args[0][0] for args in bind.call_args_list]
+            self.assertEqual(len(set(addresses)), 2)
+            self.assertTrue(all(host == "127.0.0.1" and 49152 <= port <= 65535 for host, port in addresses))
+        with patch.object(cli, "LocalGateway", side_effect=busy) as bind:
+            with self.assertRaises(OSError):
+                cli._listen(4371)
+            bind.assert_called_once_with(("127.0.0.1", 4371), cli.Handler)
+        with patch.object(cli, "LocalGateway", side_effect=OSError(errno.EACCES, "denied")) as bind:
+            with self.assertRaises(OSError):
+                cli._listen(0)
+            bind.assert_called_once()
+        with patch.object(cli, "LocalGateway", side_effect=busy) as bind:
+            with self.assertRaisesRegex(ValueError, "NO_AVAILABLE_PORT"):
+                cli._listen(0)
+            self.assertEqual(bind.call_count, 8)
+
     def test_loopback_http(self):
         with cli.server(self.group, {cli.PAGE: ("text/html", b"index")}) as server:
             thread = Thread(target=server.serve_forever, daemon=True)
@@ -154,6 +176,18 @@ class Lab(unittest.TestCase):
                 self.assertEqual(post(data), (200, self.report))
                 self.assertEqual(post(canonical({"file": self.report})), (200, self.report))
                 self.assertEqual(post(b'{"probe":"acgn","condition":"clean"}')[1]["decision"], "matches")
+                for kind in ("config", "acgn"):
+                    status, originals = post(canonical({"native_example": kind}))
+                    self.assertEqual(status, 200)
+                    body = {"native": kind, "files": originals}
+                    status, receipt = post(canonical(body))
+                    self.assertEqual(status, 200)
+                    self.assertFalse(receipt["writes_authorized"])
+                    originals["report"] = canonical(receipt).decode()
+                    self.assertEqual(post(canonical(body)), (200, receipt))
+                    originals["intent"] += "\n"
+                    self.assertEqual(post(canonical(body)), (400, {"error": "REPORT_MISMATCH"}))
+                    self.assertEqual(post(canonical(body | {"probe": "config"}))[0], 400)
                 status, review = post(b'{"changes":"examples"}')
                 self.assertEqual(status, 200)
                 self.assertEqual(post(canonical(review["input"])), (200, review))

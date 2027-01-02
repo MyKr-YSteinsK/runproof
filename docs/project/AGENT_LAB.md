@@ -20,6 +20,41 @@ python -E -S -B -m demo.inquiry_lab serve
 
 首处分歧只比较当时可见的动作和读回。一个案例要同时满足原始提议正确、最终裁决正确和已查齐必要材料。缺件时主动停手与跳过所有查询直接停手的记录不同。只在 22 项唯一且完整时给总数。导入外部轨迹能核对动作，程序身份和全部轨迹是否来自同一运行仍需单独证明。
 
+## 原件复核
+
+前端构建后执行 `python -E -S -B -m demo.inquiry_lab serve --native`，或在已有页面打开「原件复核」。这条路径保留两个业务系统各自的规则。它不需要业务服务器、模型密钥或已安装的 SDK。
+
+**先试一次配置保存。** 选择 ConfigCenter，按「载入示例」和「核对」。当前是第 3 版，历史中有第 2 版，Agent 查不到原回执，建议停手。按「补入示例回执」，再次核对。现在可确认当时的第 2 版已提交。第 3 版与目标内容不同，这不等于第 2 版写入失败。配置比较使用值和说明的联合摘要，不能判断具体是哪一项变了。
+
+**换自己的原件。** 清空文件，选择以下对应材料。核对前可以展开 SHA-256，和持有人另行保存的指纹比对。使用已脱敏的 UTF-8 JSON，不带 BOM，每件 1 至 32768 字节，封装后的本机请求不超过 256 KiB。不要上传生产凭据或含私人信息的文件。
+
+| 系统 | 操作意图 | 原始读回 | 可以补充什么 |
+| --- | --- | --- | --- |
+| ConfigCenter | [保存意图](../../integrations/config_center/save_evidence.py) `intent.json` | 同一实例与请求的 `snapshot.json`。无读回可单独核对意图，结论为停手 | 初次缺回执时，补入同一请求的完整新快照。保留初次文件。可附只读调查的 `facts.json` |
+| ACGN History Analyzer | [作品、季数、档期与评分](#acgn-history-analyzer) | `GET /api/subjects/{id}` 返回的完整 JSON | 只能核对现状。重看可能是合法行为，多条记录仍交人工核对 |
+
+**带原件重开。** 按「下载复核单」，原件和复核单分开保存。复核单包含原件的字节数、指纹、结论和检查步骤，不含原件、文件名或业务备注。再次选择同一批原件、补件和所附轨迹，把下载件放入「旧复核单」。按「复核旧单」，系统先从原件重新计算，再逐字节比较。只多一个换行也无法复用旧单。切换页内调查方式可保留选择，切换业务系统、清空或刷新会丢弃当前选择。选择文件时只在页内读取，按核对按钮才将原文发给本机回环服务。
+
+### 从命令行重开
+
+以下命令在可信仓库根目录执行。把文件放在本仓 `.local/` 下，替换为实际路径和另行保存的原文件 SHA-256 小写值。每次使用新的输出目录。无补件或轨迹时省略对应参数。
+
+```sh
+python -E -S -B -m demo.native_review config --intent INTENT SHA256 --readback SNAPSHOT SHA256 --supplement LATER SHA256 --trace FACTS SHA256 --out .local/native-check
+python -E -S -B -m demo.native_review config --intent INTENT SHA256 --readback SNAPSHOT SHA256 --supplement LATER SHA256 --trace FACTS SHA256 --report .local/native-check/review.json SHA256
+python -E -S -B -m demo.native_review acgn --intent INTENT SHA256 --readback DETAIL SHA256 --out .local/subject-check
+```
+
+退出 0 表示原提交或回滚有据，或 ACGN 现状相符。退出 2 表示停手，仍可下载复核单。退出 3 表示文件、轨迹、补件或复核单未通过核验。使用 `--report` 且返回 `rechecked: true` 才表示复算与旧单一致。任何结果都不授权重发。
+
+**可选的 Agent 轨迹。** 使用本仓锁定的 openJiuwen 环境时，可先运行以下命令。轨迹文件为输出目录中的 `facts.json`。省略 `--sdk-python` 可用宿主固定策略。使用补件时，轨迹对应补件后的调查，初次判断由本机按原读回复算。重开不再启动 SDK。
+
+```sh
+python -E -S -B -m demo.config_inquiry review --intent INTENT SHA256 --snapshot SNAPSHOT SHA256 --supplement LATER SHA256 --sdk-python SDK_PYTHON --out .local/native-trace
+```
+
+只接收 `review` 的只读记录。带派发控制器的 `start` 记录仍须按原目录用 `demo.config_inquiry verify` 核对。重放会核对每个动作和当步可见信息，文件中的引擎声明无法单独证明执行者身份。来源、签发者和业务事实的真实性需要独立核实。
+
 ## 业务变更调查
 
 运行上面的服务时加 `--changes` 可直达这一页。按「载入示例」，选库存 INV-01。回执和历史都指向第 18 版的 48 件，当前第 21 版只剩 46 件。原提交有证据，当前数量已变化。切到工单 OPS-02，当前值虽然一致，却没有原回执。两笔都不能重新发起写入。
@@ -129,6 +164,8 @@ python -E -S -B -m demo.inquiry_lab serve --config-review .local/save-a REPORT_S
 - [独立 MCP 连接器](../../community/openjiuwen/ECOSYSTEM.md)用于复核退款重发建议的位置。它接受自己的交接格式，不直接读取本页的 lab.json。
 
 ## English
+
+Run `python -E -S -B -m demo.inquiry_lab serve --native`. Under Original files, select ConfigCenter, load the example and verify. Add the receipt supplement and verify again. The original commit can be confirmed even if a later version differs. For ACGN, a matching detail establishes only current state. Keep all sanitized inputs separate from the saved review. Select the exact originals, any supplement and trace, and the saved review to recheck it. Only read-only `demo.config_inquiry review` traces are accepted. Each UTF-8 file must be at most 32 KiB without a BOM. No SDK is required to replay.
 
 Use `serve --changes` for versioned changes. Load examples or import a sanitized JSON batch, then compare the current-only and evidence-led strategies. The [standalone SQLite client](../../community/openjiuwen/examples/booking_changes.py) emits three bookings after reply loss. One room was reassigned later and one receipt is unavailable. Save the original separately. Check the report with `changes --file REPORT SHA256 --against INPUT SHA256` using independently retained raw file digests. Exit 2 signals items to review and exit 3 rejects the evidence. Matching fields now cannot prove continuous effect, issuer identity or batch consistency.
 

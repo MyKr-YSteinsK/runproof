@@ -23,6 +23,8 @@ python -E -S -B -m demo.inquiry_lab serve
 
 **Bring your own records.** Open Change review and load the examples. Inventory case INV-01 recorded 48 units at revision 18 and 46 at revision 21. Compare both investigation paths to see what each can establish. [Export a batch from a standalone booking service](community/openjiuwen/examples/booking_changes.py) or adapt its read-only queries to your versioned objects.
 
+**Have ConfigCenter or ACGN files?** Open Original files with sanitized JSON. Try the missing-receipt example, add the later snapshot and compare the two findings. [Recheck a saved review with the same originals and optional Agent trace](docs/project/AGENT_LAB.md#english).
+
 ## Work through a refund queue
 
 **Open 240 merchant orders.** From the repository root, run the following once. The synthetic local ledger spans eight business lines, six payment channels and eleven refund reasons. No payment network is contacted.
