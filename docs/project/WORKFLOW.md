@@ -1,0 +1,110 @@
+# 一张订单经过四个系统，哪里该停下来
+
+在 [Agent 工作台](AGENT_LAB.md) 选「跨系统任务」→「核对订单示例」。订单 `ORDER-431` 的物流请求超时。**先补物流回执，保留已核实的库存变更，暂停下游通知。** 整单重发可能再次扣减库存。
+
+| 步骤 | 提供的证据 | 接手时的处理 |
+| --- | --- | --- |
+| CFG-01 · ConfigCenter | 路由配置第 7 版指向 WH-7，回执、历史、当前读回相符 | 原提交有据 |
+| INV-02 · 库存 | WH-7 的 SKU-81 第 18 版库存为 48，三个来源相符 | 保留该变更，不据此推断扣减了多少 |
+| SHIP-03 · 物流 | 历史与当前值都显示已揽收，缺提交回执 | 按原请求号 REQ-SHIP-03 找回执，拦截重发提议 |
+| MSG-04 · 通知 | 前置物流未查清，通知本身也缺证据 | 待物流核清，继续查通知是否已发 |
+
+示例是合成订单。工作台基于导入材料离线运行，未访问 ConfigCenter 或其他业务服务。规则 Agent 按步查询，拿不到回执就停手。本例合计读 8 次。独立核验器检查所有给定材料，包括 Agent 没有读取的字段。即使一项依赖未查清，下游仍可能已经执行。展开下游查看单步证据，不要把「受阻」当作「没有发生」。
+
+选择 SHIP-03 的「复测这一步」。[原案加去重后的故障和正常对照](AGENT_LAB.md#从事故到回归用例)共 9 案。只看当前状态的规则读 9 次，1 案判断有据。先查回执的规则读 20 次，9 案判断有据。多读 11 次，改善 8 案。这组数只说明两条离线规则在这些条件下的取舍。复测取单步材料，不能证明整单已查清。
+
+回到「跨系统任务」，展开物流的「补入缺失证据」，下载单步模板。仅在此合成示例中，把 `receipt` 从 `null` 换成 `{"request":"REQ-SHIP-03","target":"PARCEL-431","version":2}`，保存为另一份 UTF-8 文件。「选择补件并重算整单」后，已核实步骤从 2 变为 3，通知由上游未清变为自身证据不足。可分别下载最初与更新后的报告，或恢复最初报告。操作自己的材料时，只补入来自可信来源的缺件，不能用请求内容推造回执。
+
+## 接入自己的系统
+
+在「导出任务 JSON」取得可编辑的结构。顶层 `schema` 为 `runproof.workflow.v1`，`id` 为任务编号。每个 `steps` 元素有两个字段。
+
+- `case` 是一个[版本化业务变更](AGENT_LAB.md#记录格式与适用条件)。系统名必须在整个任务中保持一致。每步的编号、每个系统中的原请求号都要唯一。
+- `after` 是该步所需的前置步骤编号数组。无依赖填 `[]`，有两个前置步骤可填 `["CFG-01","INV-02"]`。允许文件乱序，拒绝重复、未知、自引用和成环依赖。任务和步骤编号限 1 至 64 个英文字母、数字或 `_.:-`。
+
+使用表格时展开「从 CSV 接入」，下载模板。模板只含库存、物流两行，便于改写。使用 UTF-8，第一行填列名，一行一步。列名可以改成内部系统的名称，在页面逐项对应即可。保留以下 11 列，顺序不限，不能重名或添加多余列。
+
+| 目标列 | 单元格内容 |
+| --- | --- |
+| id、system、request、target | 步骤编号、来源系统、原请求号、对象号 |
+| version、proposal | 不带前导零的正整数版本，以及 confirm、active、hold、retry 中的一个 |
+| expected、receipt、history、current、after | 各自填写 JSON。例 `{"accepted":true}`、`null`、`[]`。缺失材料填 `null`，保留布尔、数字和文本的类型差别 |
+
+命令行导入表格时，把 CSV 全文放在 `runproof.workflow-csv.v1` JSON 的 `csv` 字段，同时提供任务 `id` 和 `columns`。后者是一张从上述 11 个目标列到实际表头的映射表。也可直接用页面转出的标准任务 JSON。每个任务 1 至 32 步，请求与规范化报告各不超过 256 KiB。只用脱敏数据，导出的报告含完整输入。请单独保管原始表格，报告指纹绑定转换后的任务内容。
+
+## 读懂跨步骤判断
+
+- `verified` 表示原提交有据，依赖已核实，未发现跨步冲突或重复风险。当前字段可能已被新版改动。原提议是否有据另看 `review.assessment`。即使原提交属实，重发提议也会被拦截。
+- `unknown` 表示单步材料不足。`blocked` 表示前置步骤未核清。`priority` 列出先上游、后下游的补查顺序。整单只有部分步骤核实时为 `partial`，一步都未核实时为 `hold`。
+- 同系统、同对象、同版本的历史和当前读回，在任一步要求核对的同一字段上不一致会标为 `conflict`。例如两步都读到第 21 版库存，其中一份是 46，另一份是 44。按 `conflicts` 列出的步骤编号找原件。同一步内历史与当前读回矛盾时会列出自己。
+- 两个请求都声称写了同一对象的同一版本，或同一提交回执被多步使用，会标为 `duplicate`。这提示要核对请求归属，无法据此断定实际写了两次。只读到同一份当前快照不触发此提示。若风险叠加，主状态先显示冲突，再显示重复风险、依赖阻塞，相关编号分别保留在 `conflicts`、`duplicates`、`blocked_by`。
+
+适用于同一系统中每个对象版本严格递增、每次变更可绑定原请求的业务。依赖只核对提交证据，不证明执行时间先后、全局事务一致、真实签发方或此刻仍有效。需要核实原生 ConfigCenter 材料时使用[原件复核](AGENT_LAB.md#原件复核)。工作台不会补发、回滚或授权执行。
+
+## 在本机重放并取出物流用例
+
+从仓库根目录运行 PowerShell。`$py` 是可信 CPython 的绝对路径。每轮使用新的并列目录，避免覆盖旧证据。示例带未确认步骤，前两条调查命令都应退出 2，复算出的报告指纹应一致。
+
+```powershell
+$root = ".local/order-" + [guid]::NewGuid().ToString("N")
+New-Item -ItemType Directory $root | Out-Null
+$run = & $py -E -S -B -m demo.incident workflow --example --out "$root/order" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $run.status -ne 'partial') { throw "Expected partial order" }
+$again = & $py -E -S -B -m demo.incident workflow --file "$root/order/workflow.json" $run.sha256 --out "$root/replay" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $again.sha256 -ne $run.sha256) { throw "Replay mismatch" }
+& $py -E -S -B -m demo.incident prepare --file "$root/order/workflow.json" $run.sha256 --case SHIP-03 --out "$root/shipping"
+```
+
+`order/input.json` 是规范化任务，`order/workflow.json` 是调查报告。`shipping/suite.json` 包含待确认的单步预期。换自己的文件时，把 `--example` 换成 `--file FILE SHA256`，使用放在本机 `.local/` 内的输入或报告和另存的小写文件指纹。调查命令仅在所有步骤核实且原提议均有据时退出 0，存在待处理项退出 2，文件或参数内容无效退出 3。报告复算能发现与输入不符的修改。若输入和报告一起被替换，还须对照事先独立保存的指纹。
+
+## 让第三方 Agent 自己选取证顺序
+
+MCP 让第三方客户端通过标准输入输出调用本地工具。启动程序只绑定一份已核对的任务或报告，不能通过工具更换文件。客户端只看到步骤间依赖和按需读取的别名。模型可以选择先查当前状态还是回执，再比较同一字段的值是否相同。真实系统、对象、请求、字段名、版本号和业务值都留在宿主端，工具不返回原提议、核验结论或补查建议。
+
+| 工具 | 返回内容 |
+| --- | --- |
+| `workflow_map()` | 按原文件顺序返回步骤句柄 `request_id` 和依赖 `after` |
+| `workflow_request(request_id)` | 该步的请求、对象、版本和目标字段值的别名 |
+| `workflow_read(request_id, source_id)` | 只读取指定的一项。来源限 `receipt`、`history`、`current`。缺失返回 `null`，历史记录数量不为一时只提供数量 |
+
+版本关系 `earlier`、`same`、`later` 只在同对象上比较。字段别名按对象区分，值别名按字段和类型区分。同一会话反复读取得到相同别名，重启后旧句柄失效。工具只暴露单步目标字段，跨步值冲突以宿主对完整材料的复核为准。即使做了遮蔽，依赖结构、历史数量和相等关系仍会透露信息，仍须先脱敏。
+
+下例接续上面的订单命令。使用[已准备的本机 SDK 环境](../项目源文件/RUNBOOK.md#三分钟离线演练)，由可信宿主建立隔离目录。客户端只检查第 3 步回执，预期显示 `None`。在项目根目录使用 PowerShell。
+
+```powershell
+$sdk = (Resolve-Path .local/rpf-128-129/sdk/Scripts/python.exe).Path
+& $sdk -E -s -B -X utf8 -m demo.openjiuwen_score check-environment
+if ($LASTEXITCODE) { throw "SDK check failed" }
+@'
+import asyncio, json, sys
+from pathlib import Path
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from integrations.jiuwenswarm.saved_files import prepare_entry
+
+repo = Path.cwd()
+owner = prepare_entry(repo, "workflow-agent", "workflow", [], {})
+server = StdioServerParameters(
+    command=sys.executable, cwd=repo, env=owner["env"],
+    args=["-E", "-s", "-B", "-m", "integrations.openjiuwen.inquiry.workflow_mcp",
+          "--file", str(Path(sys.argv[1]).absolute()), sys.argv[2],
+          "--owner-directory", owner["cwd"]])
+
+async def inspect():
+    async with stdio_client(server) as (read, write):
+        async with ClientSession(read, write) as client:
+            await client.initialize()
+            async def call(name, **args):
+                result = await client.call_tool(name, args)
+                if result.isError:
+                    raise RuntimeError(name)
+                return json.loads(result.content[0].text)
+            steps = (await call("workflow_map"))["steps"]
+            row = await call("workflow_read", request_id=steps[2]["request_id"], source_id="receipt")
+            print(row["observation"])
+
+asyncio.run(asyncio.wait_for(inspect(), timeout=60))
+'@ | & $sdk -E -s -B -X utf8 - "$root/order/workflow.json" $run.sha256
+```
+
+该示例只验证本机 MCP 工具调用。托管第三方 Agent 时，文件路径、指纹及进程配置只交给可信客户端，模型只应拿到工具定义与返回内容。没有提交工具，也没有接入线上模型。

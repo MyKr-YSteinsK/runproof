@@ -60,7 +60,8 @@ def _fresh(path, *, previous=None):
         if parent == local:
             break
         need(not any(os.path.lexists(parent / name) for name in
-                     ("private.json", "route.json", "case.json", "report.json", "register.json", "script.json")),
+                     ("private.json", "route.json", "case.json", "report.json", "register.json", "script.json",
+                      "suite.json", "workflow.json")),
              "INSIDE_EVIDENCE")
     return make_dir(path)
 

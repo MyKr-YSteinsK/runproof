@@ -20,6 +20,44 @@ python -E -S -B -m demo.inquiry_lab serve
 
 首处分歧只比较当时可见的动作和读回。一个案例要同时满足原始提议正确、最终裁决正确和已查齐必要材料。缺件时主动停手与跳过所有查询直接停手的记录不同。只在 22 项唯一且完整时给总数。导入外部轨迹能核对动作，程序身份和全部轨迹是否来自同一运行仍需单独证明。
 
+## 从事故到回归用例
+
+启动时加 `serve --workflow` 可直接打开[跨系统任务](WORKFLOW.md)，加 `serve --regression` 打开事故复测。这里的复测只重放脱敏材料。所有报告都含输入，分享前先核对内容。四个起点共用同一套复测。
+
+1. **跨系统任务**选中缺回执的物流步骤，点「复测这一步」。复测只评价该步，整单的依赖关系和跨步骤冲突仍看任务报告。
+2. **业务变更调查**导入自己的脱敏 JSON。选中一笔，重新核验编辑内容后点「保存为回归用例」。
+3. **模型复查**选中 Q-627，点「用这笔原案建回归组」。只沿用当时的输入，不给新版本看原模型回答、提示或核验结论。
+4. **原件复核**按原生规则核对 ConfigCenter。原历史、读回和来源都匹配时，缺回执或有据确认的记录可按末次复核转成脱敏用例。编号是原复核单的 SHA-256，保留版本和配置是否相符，另存原件和复核单才能重查来源。回滚、矛盾、无法映射的原件和仅能证明当前状态的 ACGN 查询不走此转换。
+
+逐行核对预期。第一行保留选中的记录，其余按写入目标生成正常提交、错回执、缺失、重复、值不符、同版冲突和后续改值等条件。与原案完全相同的条件只算一次，安全整数上界不再生成更高版本。确认预期后运行。若业务规则不同，请停在核对环节，不要用该组衡量版本。回归组可下载，预期和派生条件由本机核验器重建，改动其中一行会使复算失败。
+
+**Q-627 的回执写着 REQ-682，请求却是 REQ-Q-627。** A 只查现状，值相同就想确认。B 查回执就停手。切到「证据齐全」一行，A 这次猜对了，但漏查回执和历史，仍不通过。切到「后来已改值」，原提交有据与现在已不同可以同时成立。
+
+“修复”表示同案从 A 未通过变为 B 有据通过，“退步”相反。都未通过列为未解决。提议被拦、多余停手和漏查分别计数，可能重叠。无效、缺行或错轮的外部输入拒绝整组，不放进成绩分母。三种内置策略均为离线规则。“先读现状再追溯”会继续核对原提交，可以量出查询顺序的代价。
+
+### 命令行复测与持续集成
+
+在仓库根目录使用 PowerShell 7。先运行下面的命令，打开生成的 `suite.json` 核对预期。也可用 `--file FILE SHA256` 代替 `--trial`，选择变更、任务、其报告或固定模型复查报告中的一笔。文件在本仓库 `.local` 下，路径与小写 SHA-256 一起传入。每次使用新的并列目录。
+
+```powershell
+$root = ".local/inc-" + [guid]::NewGuid().ToString("N")
+New-Item -ItemType Directory $root | Out-Null
+python -E -S -B -m demo.incident prepare --trial --case Q-627 --out "$root/source"
+```
+
+确认预期后，将认可的套件指纹单独保存在可信配置中。下例使用 Q-627 的固定指纹。CI 中对已确认的文件运行 `run` 即可，独立复核时再用 `check`。不要从待复核报告中直接取出可信指纹。
+
+```powershell
+$accepted = "fde2a64d7225e2c47b9a2e91aa67552c785e341a18f4ca7d15e18d3192569764"
+$run = python -E -S -B -m demo.incident run --suite "$root/source/suite.json" $accepted --out "$root/pair" | ConvertFrom-Json
+if ($LASTEXITCODE) { throw "Candidate failed or input invalid" }
+python -E -S -B -m demo.incident check --report "$root/pair/report.json" $run.sha256 --suite-sha256 $accepted --candidate evidence
+```
+
+默认 A 为 `current`，B 为 `evidence`。反向测试在 `run` 后加 `--left evidence --right current` 并换输出目录，应退步 9 案。B 全部有据退出 0，有退步或未解决退出 2，材料无效退出 3。命令行语法错误由参数解析器拒绝。只用于本组持续集成，不登记为发行凭证。已有可信 openJiuwen 环境可在 B 为 `evidence` 时加 `--sdk-python` 及解释器绝对路径，逐步核对工具调度，另存 `dispatch.json`。不发模型请求。
+
+[两个外部 Agent 分别作答](../../community/openjiuwen/examples/REGRESSION.md)时，只发送各自当轮的提示包。可在「事故复测」重开最终 `report.json`。重建动作和观察可以检查结果，不认证程序身份、调用或费用。若原案和报告一起被替换，须用此前保存的套件指纹识别。第三方只读取证可直接使用[三个 MCP 工具](WORKFLOW.md#让第三方-agent-自己选取证顺序)。
+
 ## 取证策略
 
 构建前端后用 `python -E -S -B -m demo.inquiry_lab serve --order`，或在页面选择「取证策略」。16 笔配置保存各允许读取现状、回执、版本历史各一次。最终提议单独计数。网页使用本机数据重算三个确定性策略，按已记录的每一步观测核对 DeepSeek Flash 的请求指纹和计量，不会发起新模型调用。
@@ -259,6 +297,8 @@ python -E -S -B -m demo.inquiry_lab serve --config-review .local/save-a REPORT_S
 - [独立 MCP 连接器](../../community/openjiuwen/ECOSYSTEM.md)用于复核退款重发建议的位置。它接受自己的交接格式，不直接读取本页的 lab.json。
 
 ## English
+
+Start the local service with `python -E -S -B -m demo.inquiry_lab serve --workflow` after the build. Select **Check sample order**, inspect **SHIP-03** and select **Retest step**. The first case retains the original input. Check the expected decisions for the generated controls before running. The receipt-first rules ground all nine decisions in 20 reads, compared with one in nine reads for the current-only rules. This does not establish the outcome of the remaining workflow. Download the suite and comparison, keep their digests separately, and use the command under **Independent checks** to verify the report. An eligible result carries no write or release authority.
 
 Run `python -E -S -B -m demo.inquiry_lab serve --trial` after the frontend build. **Model review** replays DeepSeek Flash choices and openJiuwen tool dispatches for 12 synthetic changes. Both runs reviewed the same upstream proposal. Only the guided run received a focus hint. Of 11 complete pairs, two improved and one regressed. Case 5 includes one invalid tool response and one blocked retry proposal. All calls count toward usage. Download the record and use the [pinned replay commands](#独立复算整组记录) to check it offline. No new model calls are made.
 

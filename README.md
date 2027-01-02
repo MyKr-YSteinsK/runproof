@@ -4,6 +4,8 @@
 
 **What did your Agent actually change?** RunProof is an **Agent Reliability** workbench. Reproduce a tool timeout, follow the evidence an Agent asked for, compare two versions and save a failing case for the next run. Independent checks separate an Agent's proposal from the action the evidence supports.
 
+**Inventory changed. Did the carrier accept the shipment?** In **Workflows**, open the sample order. Check the missing receipt before anyone repeats a stock change. Select **Retest step** to turn that failure into a regression suite. [Compare two versions](docs/project/AGENT_LAB.md#english) or [connect your own clients](community/openjiuwen/examples/REGRESSION.md).
+
 **Can an Agent correct a blocked proposal?** In Change review, load the examples and select **Revise batch locally**. Compare the original proposal with the evidence requested and the revised decision. [Connect an external client](docs/project/AGENT_LAB.md#english) and replay the saved trace offline.
 
 **Can a hint make a model less reliable?** In [Model review](docs/project/AGENT_LAB.md#english), compare two recorded DeepSeek Flash investigations of the same change, dispatched through openJiuwen. In case 2 the hint led to the missing history. In case 1 the model skipped a receipt and stopped too soon. Replay both locally without a key.

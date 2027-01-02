@@ -8,7 +8,7 @@ import {
 } from "./changeReviewApi";
 import "./changeReview.css";
 
-function copy(zh: boolean) {
+export function changeLabels(zh: boolean) {
   const t = (cn: string, en: string) => zh ? cn : en;
   const proposal = {
     confirm:t("确认原提交", "Confirm original commit"), active:t("原提交有据且当前值一致", "Commit verified and values match now"),
@@ -48,7 +48,7 @@ function download(data: string, name: string) {
 export function FindingPanel({ zh, item, result, children }: {
   zh: boolean; item: ChangeCase; result: Finding; children?: ReactNode;
 }) {
-  const { t, proposal, status, current, reason } = copy(zh);
+  const { t, proposal, status, current, reason } = changeLabels(zh);
   const note = item.proposal === "retry" ? t("核对过程不允许重发。", "A second write is never permitted.")
     : item.proposal === "active" && result.committed && result.current !== "same"
       ? t("原提交有据，但当前值与目标不一致。", "The original commit was verified, but current values differ.") : "";
@@ -92,8 +92,8 @@ export function FindingPanel({ zh, item, result, children }: {
 
 type Evidence = "receipt" | "history" | "current";
 
-export default function ChangeReview({ zh }: { zh: boolean }) {
-  const { t, proposal, status } = copy(zh);
+export default function ChangeReview({ zh, onReplay }: { zh: boolean; onReplay?: (source: ChangeCase) => void }) {
+  const { t, proposal, status } = changeLabels(zh);
   const [saved, setSaved] = useState<{
     raw: string; report: ChangeReport; baseline: ChangeReport; sample: boolean;
   }>();
@@ -186,6 +186,8 @@ export default function ChangeReview({ zh }: { zh: boolean }) {
           </button>)}</aside>
           <article>
             <h2>{item.system} · {item.id}</h2>
+            {!dirty && !pending && onReplay &&
+              <button className="cr-replay" onClick={() => onReplay(item)}>{t("保存为回归用例","Create regression suite")}</button>}
             {dirty ? <p role="status">{t("证据或提议已更改，请重算或撤销后再切换。","Evidence or proposal changed. Recheck or undo before switching cases.")}</p>
               : <FindingPanel zh={zh} item={item} result={report.rows[index]}>
                   <ChangeFeedback key={report.input_sha256} report={report} index={index} zh={zh}

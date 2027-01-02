@@ -1,5 +1,9 @@
 # RunProof 维护归档
 
+## 2027-01-02 模型复查与补查反馈
+
+[RPF-694 时的项目状态](https://github.com/MyKr-YSteinsK/runproof/blob/8733af50b3a2c2fadd3ea8bbec09d4d5ef5882d4/docs/project/CURRENT_STATE.md) · [交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/583#issuecomment-8305096111) · [模型对照的适用范围](../project/STAGE_CLOSEOUT.md#提示改变了模型先查什么)。后续复测只选用记录里的原案，不重复发起模型请求。
+
 ## 2027-01-02 跨业务调查与取证策略
 
 [RPF-680 至 692 的原始状态与各轮入口](https://github.com/MyKr-YSteinsK/runproof/blob/57d991aab350a76e6d56ccb1cd4559975f92223a/docs/project/CURRENT_STATE.md) · [RPF-692 检出回执](https://github.com/MyKr-YSteinsK/runproof/issues/581#issuecomment-8303956878) · [产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53278614525) · [Canonical 同次产物](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53278614616)。当次必需 987 项，982 项通过、5 项允许跳过，必需缺口为零。

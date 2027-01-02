@@ -1,0 +1,60 @@
+.wf-desk { overflow-wrap:anywhere; line-height:1.55 }
+.wf-desk .wf-csv { border-bottom:1px solid var(--rp-line); margin:5px 0 14px; padding-bottom:5px }
+.wf-desk .wf-csv[open] { padding-bottom:16px }
+.wf-desk .wf-csv p, .wf-grid p { color:var(--rp-muted); margin:6px 0 10px }
+.wf-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr)); gap:10px; margin-bottom:16px }
+.wf-fields label { display:grid; gap:5px; min-width:0; color:var(--rp-text); font-size:13px }
+.wf-fields input { width:100%; min-width:0; height:38px; padding:4px 9px; border:1px solid var(--rp-edge); border-radius:6px; background:var(--rp-surface); color:var(--rp-ink) }
+.wf-summary, .wf-head, .wf-route, .wf-links, .wf-grid h3, .wf-path, .wf-path li {
+  display:flex; align-items:center; flex-wrap:wrap; gap:7px
+}
+.wf-summary { gap:10px 24px; font-variant-numeric:tabular-nums; color:var(--rp-muted); margin-top:18px }
+.wf-summary div:first-child, .wf-route .wf-links { margin-right:auto }
+.wf-summary b { color:var(--rp-strong); font-size:22px }
+.wf-desk :is(.wf-summary,.wf-head) h2 { margin:0; color:var(--rp-strong) }
+.wf-route { padding:10px 14px; border-radius:9px; background:var(--rp-canvas); color:var(--rp-text); margin:12px 0 18px }
+.wf-diff { display:flex; flex-wrap:wrap; gap:5px 20px; margin-bottom:16px; color:var(--rp-strong) }
+.wf-diff small { flex-basis:100% }
+.wf-links { font-size:13px; gap:5px; color:var(--rp-muted) }
+.wf-links > span { margin-right:3px }
+.wf-links button { min-height:30px; font:600 13px var(--mono); padding:4px 8px; color:var(--rp-accent) }
+.wf-route .wf-links button + button::before { content:"→ "; color:var(--rp-muted) }
+.wf-grid { display:grid; grid-template-columns:minmax(245px,29%) minmax(0,1fr); gap:24px; margin-bottom:16px }
+.wf-steps { display:flex; flex-direction:column; gap:5px; max-height:535px; overflow:auto; padding:4px }
+.wf-steps button {
+  display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,max-content); text-align:left;
+  gap:10px; padding:11px 10px; border-color:transparent; flex:none
+}
+.wf-steps button[aria-pressed=true] { background:var(--rp-tint); box-shadow:inset 3px 0 var(--rp-accent) }
+.wf-steps button > span { font:13px var(--mono); color:var(--rp-muted) }
+.wf-steps small { display:block; font-family:var(--mono) }
+.wf-steps em { font-size:13px; font-style:normal; text-align:right; max-width:100px }
+.wf-grid :is(.verified,.supported) { color:var(--rp-good) }
+.wf-grid :is(.unknown,.blocked,.unnecessary_hold) { color:var(--rp-warn) }
+.wf-grid :is(.conflict,.duplicate), .wf-grid .cr-outcome .blocked { color:var(--rp-danger) }
+.wf-head { justify-content:space-between }
+.wf-head .wf-replay { color:var(--rp-accent); border-color:var(--rp-accent) }
+.wf-grid .wf-target { font-family:var(--mono); font-size:13px }
+.wf-next { border-left:3px solid currentColor; padding:10px 14px; margin:12px 0; background:var(--rp-sand) }
+.wf-next.verified { background:var(--rp-tint) }
+.wf-next:is(.conflict,.duplicate) { background:var(--rp-rose) }
+.wf-next strong { margin-right:4px }
+.wf-grid .wf-links { margin-top:5px }
+.wf-grid h3 { margin:16px 0 8px; padding-top:14px; border-top:1px solid var(--rp-line); font-size:15px }
+.wf-path { list-style:none; margin:0; padding:0; color:var(--rp-muted) }
+.wf-path li span { padding:3px 8px; color:var(--rp-text); background:var(--rp-canvas); border-radius:6px; font-weight:600 }
+.wf-path li:last-child span { background:var(--rp-tint); color:var(--rp-strong) }
+.wf-grid pre { max-height:340px; overflow:auto; background:var(--rp-canvas); border-radius:8px; padding:12px; font:13px/1.6 var(--mono); white-space:pre-wrap }
+@container (max-width:790px) {
+  .wf-grid { grid-template-columns:minmax(0,1fr); gap:16px }
+  .wf-steps { max-height:240px }
+  .wf-steps button { padding:6px 10px }
+  .wf-steps small { display:inline-block; margin-left:8px }
+}
+@container (max-width:520px) {
+  .wf-summary div:first-child { flex-basis:100% }
+  .wf-summary { gap:5px 14px }
+  .wf-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .wf-grid h2 { font-size:17px }
+  .wf-head .wf-replay { padding:6px 9px }
+}

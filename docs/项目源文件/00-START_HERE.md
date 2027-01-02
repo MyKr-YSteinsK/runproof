@@ -1,10 +1,10 @@
 # 接手 RunProof
 
-退款请求超时，最危险的操作是没查清就再退一次。先查收据，再看当时能否继续。另一位维护者可以拿到原件，离线检查判断是否成立。
+Agent 写入后超时，先查清各系统已经发生什么，再决定下一步。另一位维护者可以拿到原件，离线检查判断是否成立。
 
 ## 先看什么
 
-**刚接手本阶段，先看[这笔 25 元退款](../project/STAGE_CLOSEOUT.md#换版后没有重发能说明什么)。** 拿到完整交接后，可以[换另一版 Agent 试同一笔](../project/REFUND_RETEST.md#在网页试一次)。已经有两套答卷，直接按[证据索引](HANDOFF_INDEX.md#用接入方的实际回答复核)核对。后续候选按[风险、接手和独立接入](../project/UPGRADE_ROADMAP.md#下一轮先验哪三件事)排序。
+**刚接手本阶段，先看[这张跨系统订单](../project/WORKFLOW.md)。** 从物流这一步转入[事故复测](../project/AGENT_LAB.md#从事故到回归用例)，再给自己的程序[独立作答](../../community/openjiuwen/examples/REGRESSION.md)。[当前方向](../project/UPGRADE_ROADMAP.md) · [证据索引](HANDOFF_INDEX.md)
 
 评审从[源码运行与结果对照](../project/COMPETITION_REHEARSAL.md#从源码复现)开始。三笔会话可[核对两张表和流水一起抄错的回执](../project/REFUND_TRACE.md)。交班时只知道金额，先按[原工单定位](../project/REFUND_ORIGIN.md#不记得第几笔时怎么接手)。查[社区资产与修复](../../community/openjiuwen/ECOSYSTEM.md)，或按[交接索引](HANDOFF_INDEX.md#连续运行与社区工具)定位连续运行和独立核验原件。
 

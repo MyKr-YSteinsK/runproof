@@ -91,7 +91,18 @@ class Handler(BaseHTTPRequestHandler):
         try:
             need(len(raw) == int(lengths[0]), "INCOMPLETE")
             body = strict(raw)
-            if isinstance(body, dict) and body.get("trial") == "feedback":
+            if isinstance(body, dict) and body.get("regression") == "config":
+                from demo.incident import project_config
+                result = project_config(body)
+            elif isinstance(body, dict) and ("regression" in body or body.get("schema") in (
+                    "runproof.incident-suite.v1", "runproof.incident-comparison.v1")):
+                from integrations.openjiuwen.inquiry import regression
+                result = regression.command(body)
+            elif isinstance(body, dict) and ("workflow" in body or body.get("schema") in (
+                    "runproof.workflow.v1", "runproof.workflow-report.v1", "runproof.workflow-csv.v1")):
+                from integrations.openjiuwen.inquiry import workflow
+                result = workflow.command(body)
+            elif isinstance(body, dict) and body.get("trial") == "feedback":
                 from demo import feedback_trial
                 result = feedback_trial.command(body)
             elif isinstance(body, dict) and "feedback" in body:
@@ -184,6 +195,8 @@ def main(argv=None):
     serve.add_argument("--build", type=Path, action=Once)
     serve.add_argument("--port", type=int, action=Once)
     view = serve.add_mutually_exclusive_group()
+    view.add_argument("--workflow", action="store_true", help="investigate a multi-system task")
+    view.add_argument("--regression", action="store_true", help="turn one incident into a version comparison")
     view.add_argument("--changes", action="store_true", help="open the business change view")
     view.add_argument("--trial", action="store_true", help="compare recorded investigations with and without hints")
     view.add_argument("--native", action="store_true", help="open native file review")
@@ -217,7 +230,8 @@ def main(argv=None):
             from demo.business_probe import attached
             reports = attached(args.config_review, args.acgn_review)
             with server(group, assets(args.build or Path(BUILD)), args.port or 0, reports) as gateway:
-                mode = next(("&mode=" + key for key in ("native", "changes", "order", "trial") if getattr(args, key)), "")
+                modes = ("native", "changes", "order", "trial", "workflow", "regression")
+                mode = next(("&mode=" + key for key in modes if getattr(args, key)), "")
                 print(gateway.origin + PAGE + "?view=lab" + mode, flush=True)
                 end = time.monotonic() + 45 * 60
                 while time.monotonic() < end:

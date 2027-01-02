@@ -6,6 +6,9 @@ import ChangeReview from "./ChangeReview";
 import NativeReview from "./NativeReview";
 import EvidenceOrder from "./EvidenceOrder";
 import FeedbackTrial from "./FeedbackTrial";
+import { WorkflowDesk } from "./WorkflowDesk";
+import { IncidentDesk } from "./IncidentDesk";
+import type { ChangeCase } from "./changeReviewApi";
 import { compare, importBody, policies, reportFile, type Lab, type Pair, type Policy, type Route } from "./inquiryLabApi";
 import "./inquiryLab.css";
 
@@ -169,8 +172,15 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
   const { t, select } = labels(zh);
   const [mode, setMode] = useState(() => {
     const view = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode");
-    return view === "changes" || view === "native" || view === "order" || view === "trial" ? view : "compare";
+    return view === "changes" || view === "native" || view === "order" || view === "trial" ||
+      view === "workflow" || view === "regression" ? view : "compare";
   });
+  const [incident, setIncident] = useState<{source: ChangeCase; revision: number}>();
+  function replay(source: ChangeCase) {
+    setIncident(previous => ({source, revision:(previous?.revision ?? 0) + 1}));
+    setMode("regression");
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".il-regression")?.focus());
+  }
   const [left, setLeft] = useState<Policy>("script");
   const [right, setRight] = useState<Policy>("adaptive");
   const [report, setReport] = useState<Lab>();
@@ -216,9 +226,13 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
         <button aria-pressed={mode === "changes"} onClick={() => setMode("changes")}><Icon name="database" />{t("业务变更调查", "Change review")}</button>
         <button aria-pressed={mode === "native"} onClick={() => setMode("native")}><Icon name="file" />{t("原件复核", "Original files")}</button>
         <button aria-pressed={mode === "order"} onClick={() => setMode("order")}><Icon name="branch" />{t("取证策略", "Read strategy")}</button>
+        <button className="il-workflow" aria-pressed={mode === "workflow"} onClick={() => setMode("workflow")}><Icon name="branch" />{t("跨系统任务", "Workflows")}</button>
+        <button className="il-regression" aria-pressed={mode === "regression"} onClick={() => setMode("regression")}><Icon name="compare" />{t("事故复测", "Regression")}</button>
         <button aria-pressed={mode === "trial"} onClick={() => setMode("trial")}><Icon name="agent" />{t("模型复查", "Model review")}</button>
       </div>
-      <p>{mode === "trial" ? t("同一笔变更交给 DeepSeek 复查两次。只有一组收到初审给出的核查方向。这里回放已保存的选择，不调用模型或写入业务系统。",
+      <p>{mode === "workflow" ? t("沿任务依赖查清各系统的写入结果，找出第一处需要补证的步骤。全程只读。","Check effects across systems and find the first missing evidence. Read only.")
+        : mode === "regression" ? t("保留原案，自动生成对照。两个版本只看到自己查过的证据。","Keep the incident and generate controls. Each version sees only the evidence it requests.")
+        : mode === "trial" ? t("同一笔变更交给 DeepSeek 复查两次。只有一组收到初审给出的核查方向。这里回放已保存的选择，不调用模型或写入业务系统。",
         "DeepSeek reviewed each change twice. Only one run received a hint from the initial check. Replay saved choices with no new calls or business writes.")
         : mode === "order" ? t("配置保存超时，先查哪份证据？每案最多查三次。合成案例只作离线对照，模型记录仅回放，不写入业务系统。",
         "Which evidence should you read first after a save timeout? Up to three reads per case. Synthetic cases and recorded model runs only. No live calls or writes.")
@@ -263,9 +277,12 @@ export default function InquiryLab({ back }: { back: ReactNode }) {
         {report && t("下方仍为上次成功结果。","Showing the previous successful result.")}</div>}
       {report && <Comparison key={revision} lab={report} zh={zh} rerun={run} />}
     </fieldset>
-    <div hidden={mode !== "changes"}><ChangeReview zh={zh} /></div>
-    <div hidden={mode !== "native"}><NativeReview zh={zh} /></div>
+    <div hidden={mode !== "changes"}><ChangeReview zh={zh} onReplay={replay} /></div>
+    <div hidden={mode !== "native"}><NativeReview zh={zh} onReplay={replay} /></div>
     <div hidden={mode !== "order"}><EvidenceOrder active={mode === "order"} zh={zh} /></div>
-    <div hidden={mode !== "trial"}><FeedbackTrial active={mode === "trial"} zh={zh} /></div>
+    <div hidden={mode !== "workflow"}><WorkflowDesk zh={zh} onReplay={replay} /></div>
+    <div hidden={mode !== "regression"}><IncidentDesk key={incident?.revision} zh={zh} source={incident?.source}
+      onChanges={() => setMode("changes")} /></div>
+    <div hidden={mode !== "trial"}><FeedbackTrial active={mode === "trial"} zh={zh} onReplay={replay} /></div>
   </div>;
 }

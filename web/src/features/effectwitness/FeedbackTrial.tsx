@@ -194,7 +194,8 @@ function Evidence({ item, review, zh }: { item: ChangeCase; review: Finding; zh:
   </details>;
 }
 
-export function TrialResults({ saved, zh }: { saved: Saved; zh: boolean }) {
+type Replay = { onReplay?: (source: ChangeCase) => void };
+export function TrialResults({ saved, zh, onReplay }: { saved: Saved; zh: boolean } & Replay) {
   const { t, armName, action, difference, hint, reasons } = labels(zh);
   const { data, raw, sha256 } = saved;
   const { rows, summary } = data;
@@ -250,6 +251,7 @@ export function TrialResults({ saved, zh }: { saved: Saved; zh: boolean }) {
         <h3>{item.system} · {row.id}<span>{!paired(row) ? t("不计入配对比较","Excluded from pairs") : first < 0 ? t("两次选择相同","Identical choices")
           : t("第 " + (first+1) + " 步开始不同","First difference at step " + (first+1))}</span></h3>
         <p>{t("上游原提议","Upstream proposal")} · <b>{action[row.original]}</b></p>
+        {onReplay && <button className="ft-download ft-replay" onClick={() => onReplay(item)}>{t("用这笔原案建回归组","Build a suite from this case")}</button>}
         <p>{t("仅提示组看到","Hint shown in one run")} · <code>{row.challenge}</code> · {hint[row.challenge]}</p>
         <div className="ft-lanes">{arms.map(arm => <Lane key={arm} arm={arm} row={row} item={item} zh={zh} />)}</div>
         <div className="ft-check"><Icon name="check" />
@@ -266,7 +268,7 @@ export function TrialResults({ saved, zh }: { saved: Saved; zh: boolean }) {
   </section>;
 }
 
-export default function FeedbackTrial({ active, zh }: { active: boolean; zh: boolean }) {
+export default function FeedbackTrial({ active, zh, onReplay }: { active: boolean; zh: boolean } & Replay) {
   const [saved, setSaved] = useState<Saved>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -280,7 +282,7 @@ export default function FeedbackTrial({ active, zh }: { active: boolean; zh: boo
       .catch(() => { if (mounted) setFailed(true); }).finally(() => clearTimeout(timer));
     return () => { mounted = false; clearTimeout(timer); task.abort(); };
   }, [active, saved, retry]);
-  if (saved) return <TrialResults saved={saved} zh={zh} />;
+  if (saved) return <TrialResults saved={saved} zh={zh} onReplay={onReplay} />;
   if (!active) return null;
   if (failed) return <div className="ft-trial" role="alert">
     {zh ? "无法复算两组记录。请检查本机评测服务。" : "Could not replay both records. Check the local service."}

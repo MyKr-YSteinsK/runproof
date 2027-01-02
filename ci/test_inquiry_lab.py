@@ -173,6 +173,20 @@ class Lab(unittest.TestCase):
                 data = canonical({"left": "script", "right": "adaptive"})
                 self.assertEqual(post(data, "null")[0], 403)
                 self.assertEqual(post(b'{"left":0,"left":"script","right":"adaptive"}')[0], 400)
+                status, workflow = post(b'{"workflow":"examples"}')
+                self.assertEqual((status, workflow["priority"]), (200, ["SHIP-03", "MSG-04"]))
+                self.assertEqual(post(canonical(workflow)), (200, workflow))
+                case = workflow["input"]["steps"][2]["case"]
+                status, suite = post(canonical({"regression": "prepare", "case": case}))
+                self.assertEqual((status, suite["cases"][0]["case"]), (200, case))
+                pair = {"regression": "compare", "suite": suite, "accepted_sha256": digest(suite),
+                        "left": "current", "right": "evidence"}
+                status, comparison = post(canonical(pair))
+                self.assertEqual((status, comparison["passed"]), (200, True))
+                self.assertEqual(post(canonical(comparison)), (200, comparison))
+                self.assertEqual(post(canonical(pair | {"accepted_sha256": "0" * 64}))[0], 400)
+                comparison["rows"][0]["right"]["steps"][0]["result"] = "injected"
+                self.assertEqual(post(canonical(comparison))[0], 400)
                 self.assertEqual(post(data), (200, self.report))
                 self.assertEqual(post(canonical({"file": self.report})), (200, self.report))
                 correction = {"feedback": changes.examples()}

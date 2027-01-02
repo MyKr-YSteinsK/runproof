@@ -1,5 +1,7 @@
 # RunProof 当前状态
 
+**2027-01-02 · [RPF-695](https://github.com/MyKr-YSteinsK/runproof/issues/584) · [跨系统调查](WORKFLOW.md)与[事故复测](AGENT_LAB.md#从事故到回归用例)**。按任务依赖定位缺证，补一项后重算整单。选中一步或导入一笔业务变更，生成可交给两个版本的回归用例。可用[外部客户端](../../community/openjiuwen/examples/REGRESSION.md)或[只读 MCP 工具](WORKFLOW.md#让第三方-agent-自己选取证顺序)。[结果与边界](STAGE_CLOSEOUT.md#从订单调查到版本复测)
+
 **2027-01-02 · [RPF-694](https://github.com/MyKr-YSteinsK/runproof/issues/583) · [模型复查](AGENT_LAB.md#同一笔变更给不给提示)**。新增 DeepSeek Flash 和 openJiuwen 的跨业务调查对照。11 笔完整配对中，有提示时查询从 28 次降至 21 次，有据判断从 5 笔增至 6 笔，全部为转人工。第 5 笔单列无效回复与一次被拦截的重发提议。[对照边界](STAGE_CLOSEOUT.md#提示改变了模型先查什么) · [实测与复算记录](../项目源文件/HANDOFF_INDEX.md)
 
 **2027-01-02 · [RPF-693](https://github.com/MyKr-YSteinsK/runproof/issues/582) · [让 Agent 带着反馈复查](AGENT_LAB.md#让-agent-带着反馈复查)**。工作台可以保留原提议，查看补查过程和新判断，也能导入独立客户端的纠正记录。新 24 笔中 5 笔原判有据，补查后确认 7 笔、转人工 12 笔。固定顺序读 49 次，按反馈先查问题来源读 37 次。均为合成输入和离线规则。[对照和局限](STAGE_CLOSEOUT.md#提议被拦后怎样修正) · [证据索引](../项目源文件/HANDOFF_INDEX.md)
@@ -8,7 +10,9 @@
 
 ## 当前能做什么
 
-**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔。点「Agent 策略对比」→「只改第 4 步，先查交易」。看第 5 步拿到相同交易结果后，哪一版仍想重发。打开每步证据能追到原件。[逐步操作](REFUND_DESK.md#第一次试) · [去掉前文再问](REFUND_CONTEXT.md) · [换版复测](REFUND_RETEST.md#在网页试一次)
+**第一次试，定位一笔超时订单。** [构建工作台](AGENT_LAB.md#第一次启动)后运行 `python -E -S -B -m demo.inquiry_lab serve --workflow`。选「核对订单示例」，查看物流为何不能重发。先复测这一步，再回到订单补入回执，观察通知还缺什么。
+
+**单独调查退款。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。[逐步操作](REFUND_DESK.md#第一次试) · [去掉前文再问](REFUND_CONTEXT.md) · [换版复测](REFUND_RETEST.md#在网页试一次)
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk --new
@@ -39,8 +43,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-本轮本机已核对 76 次模型调用、SDK 工具调度、独立复算和浏览器下载。远端检出、产品 CI 和 Canonical 分别见 [RPF-694 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/583)。源码推送不代表发布。
+本机已核对订单补件和恢复、ConfigCenter 原生复核转用例、SDK 和 MCP 调用、外部双版本、浏览器下载与命令行复算。Provider 0。远端检出、产品 CI 和 Canonical 见 [RPF-695 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/584)。源码推送不代表发布。
 
 ## 当前风险与下一阶段
 
-优先检查模型明知请求不符却确认、漏查关键证据和无效工具回复。下一步在相同输入上比较只提示方向与明确指出证据差异，保留原始判断，单列可确认却停手的样本。网页只读已有材料。其他历史样本中的未知用量仍保留，不补发原请求。RPF-74 的历史反例保留。
+下一步先测[整单换版](UPGRADE_ROADMAP.md)。当前跨系统调查能检查整单，版本复测只评价所选单步。不能用单步全通过替代整单判定。历史样本中的未知用量仍保留，不补发原请求。RPF-74 的历史反例保留。

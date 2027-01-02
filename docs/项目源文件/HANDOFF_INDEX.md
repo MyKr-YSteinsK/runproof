@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-695 跨系统任务与事故复测](https://github.com/MyKr-YSteinsK/runproof/issues/584) · [复算步骤](../project/AGENT_LAB.md#从事故到回归用例) · [订单与 MCP](../project/WORKFLOW.md)。本机 `.local/rpf-695/` 中，`main/order/` 保存四步订单，`main/source/suite.json` 是 Q-627 原案和对照，`main/sdk/` 保存 openJiuwen 调度，`workflow/probe01.log` 是 MCP 调用。外部客户端对照见 `exchange/run01/turn4/report.json`，直接停手见 `exchange/run02/turn1/report.json`。浏览器实取文件见 `main/qa03/`，CLI 正反检查见 `main/cli.json`，交付见 `main/delivery.json`。向外部客户端只发送对应回合的提示包，不共享私有记录和答案。
+
 [RPF-694 模型复查](https://github.com/MyKr-YSteinsK/runproof/issues/583) · [复算步骤](../project/AGENT_LAB.md#独立复算整组记录)。仓内 `demo/feedback_cases.json` 与 `demo/feedback_recording.json` 固定输入和脱敏动作。本机 `.local/rpf-694/` 中，`cases/seal.json` 固定预期，`main/dry/` 是离线演练。实测前 31 次见 `main/live/` 和 `main/live.log`，续做从 `main/remaining/prior.json` 对应的已核记录开始，`main/remaining/entries.json` 汇总全部 24 条轨迹。见 `main/accounted.json`、`main/sdk/`、`main/qa02/` 和 `main/delivery.json`。不要重启采集或用演练替换实测。
 
 [RPF-693 外部提议纠正](https://github.com/MyKr-YSteinsK/runproof/issues/582) · [复核步骤](../project/AGENT_LAB.md#外部程序如何回答)。本机 `.local/rpf-693/` 下，`cases/seal.json` 绑定 24 笔输入和预期，`main/bench02/` 保存三组独立进程的原记录、`commands.jsonl` 与 `results.json`。浏览器原始下载和画面见 `main/qa01/`，离线复算见 `main/recheck.log`，组合检查见 `main/matrix02.json`，最终检出见 `main/delivery.json`。私有状态不交给客户端。

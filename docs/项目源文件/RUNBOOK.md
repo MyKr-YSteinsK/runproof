@@ -1,5 +1,7 @@
 # RunProof 运行与恢复
 
+**[跨系统任务与补件](../project/WORKFLOW.md)**。构建工作台后运行 `python -E -S -B -m demo.inquiry_lab serve --workflow`。保留最初报告，再选物流补件或复测。命令行见[事故复测](../project/AGENT_LAB.md#命令行复测与持续集成)。聚焦检查用 `python -E -S -B -m unittest -v ci.test_incident ci.test_workflow ci.test_workflow_mcp ci.test_regression_exchange ci.test_inquiry_lab`。没有密钥也可运行。
+
 **[查看模型复查](../project/AGENT_LAB.md#同一笔变更给不给提示)**。构建后运行 `python -E -S -B -m demo.inquiry_lab serve --trial`。先看第 2 笔，再看第 1 和第 5 笔。执行 `python -E -S -B -m unittest -v ci.test_feedback_trial` 验证固定记录。网页和复算命令均无需密钥。
 
 **[复核 Agent 的新提议](../project/AGENT_LAB.md#让-agent-带着反馈复查)**。构建后运行 `python -E -S -B -m demo.inquiry_lab serve --changes`。载入示例，点「本机纠正整批」，切换库存 INV-01 与工单 OPS-02。独立程序通过 `demo.change_feedback` 按轮取证，恢复时保留原输入和该轮私有文件及指纹。回归使用 `python -E -S -B -m unittest -v ci.test_change_feedback`。

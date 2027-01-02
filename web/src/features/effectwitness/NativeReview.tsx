@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/RunProofIcon";
-import { postChange } from "./changeReviewApi";
+import { postChange, type ChangeCase } from "./changeReviewApi";
 import OrderPreview from "./OrderPreview";
 import {
   download, ready, reviewRequest, roles, sampleFiles, selected, selectFile, validateReview,
@@ -13,6 +13,7 @@ type Text = (cn: string, en: string) => string;
 
 function issueText(t: Text, code: string) {
   const issues: Record<string, string> = {
+    NATIVE_ONLY:t("无法保留原核对结论，未建立回归组。请按原件继续核对。","Could not preserve the native verdict. Continue with the originals."),
     FILE_SIZE:t("请选择非空、至多 32 KiB 的文件。", "Choose a non-empty file up to 32 KiB."),
     UTF8:t("需要不带 BOM 的 UTF-8 文件。","Use UTF-8 without a BOM."),
     READ:t("文件读取失败，请重新选择。","File unavailable. Select it again."),
@@ -92,7 +93,8 @@ export function Finding({ t, review: r, title }: { t: Text; review: Review; titl
   </article>;
 }
 
-function Files({ t, system }: { t: Text; system: System }) {
+type Replay = { onReplay?: (source:ChangeCase)=>void };
+function Files({ t, system, onReplay }: { t: Text; system: System } & Replay) {
   const config = system === "config";
   const [slots, setSlots] = useState<Slots>({});
   const [sample, setSample] = useState<Original>();
@@ -158,6 +160,28 @@ function Files({ t, system }: { t: Text; system: System }) {
     }
   }
   const available = ready(system, slots);
+  const final = result?.reviews.at(-1);
+  async function project() {
+    if (!result || active.current || !onReplay) return;
+    const controller = active.current = new AbortController();
+    const timer = setTimeout(()=>controller.abort(),20000);
+    setBusy(true);
+    setError("");
+    try {
+      const { files } = JSON.parse(reviewRequest("config",slots));
+      const raw = await postChange(JSON.stringify({regression:"config", files, review_sha256:result.sha256}),controller.signal,true);
+      const data = JSON.parse(raw);
+      if (data.schema !== "runproof.changes.v1" || data.cases.length !== 1 ||
+          data.cases[0].id !== result.sha256 || data.cases[0].system !== "ConfigCenter") throw Error("INVALID");
+      controller.signal.throwIfAborted();
+      onReplay(data.cases[0]);
+    } catch {
+      if (active.current === controller) setError("NATIVE_ONLY");
+    } finally {
+      clearTimeout(timer);
+      if (active.current === controller) { active.current=null; setBusy(false); }
+    }
+  }
   const empty = !roles.some(key => slots[key]);
   const supplement = selected(slots.supplement);
   return <>
@@ -232,6 +256,11 @@ function Files({ t, system }: { t: Text; system: System }) {
             <Finding key={i} review={review} t={t} title={i ? t("补件后","After supplement") : t("初次核对","Initial review")} />)}</div>
           <button className="nr-export" onClick={() => download("review.json", result.raw)}><Icon name="file" />{t("下载复核单","Save review")}</button>
           <code>SHA-256 · {result.sha256}</code>
+          {config && onReplay && final && ["ORIGINAL_RECEIPT_MISSING","ORIGINAL_RECEIPT_AND_HISTORY_MATCH"].includes(final.reason) &&
+            final.checks.every(c=>c.ok || (c.name==="receipt" && c.ok===null)) &&
+            <button className="nr-export nr-replay" disabled={busy} onClick={project}>
+              {t("用末次核对结果建脱敏回归组","Build a masked suite from the last review")}
+            </button>}
           {config && slots.readback && <OrderPreview key={result.sha256} slots={slots} sha={result.sha256} t={t} />}
           <p>{t("复核单不含原件。请分开保存文件。指纹不能证明签发者身份，结论不授权重发。",
             "Keep originals separately. The review contains no originals. Digests do not verify the issuer and no retry is authorized.")}</p>
@@ -241,7 +270,7 @@ function Files({ t, system }: { t: Text; system: System }) {
   </>;
 }
 
-export default function NativeReview({ zh }: { zh: boolean }) {
+export default function NativeReview({ zh, onReplay }: { zh: boolean } & Replay) {
   const t: Text = (cn, en) => zh ? cn : en;
   const [system, setSystem] = useState<System>("config");
   return <div className="nr-review">
@@ -251,6 +280,6 @@ export default function NativeReview({ zh }: { zh: boolean }) {
           {key === "config" ? "ConfigCenter" : "ACGN History Analyzer"}
         </button>)}
     </div>
-    <Files key={system} system={system} t={t} />
+    <Files key={system} system={system} t={t} onReplay={onReplay} />
   </div>;
 }
