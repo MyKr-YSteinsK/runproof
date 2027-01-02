@@ -1,0 +1,10 @@
+.il-desk .bp-case { padding: 16px 0; }
+.il-desk .bp-case summary { cursor: pointer; font-weight: 600; }
+.il-desk .bp-controls, .il-desk .bp-case ul { display:flex; flex-wrap:wrap; gap:10px; list-style:none; padding:0; margin:14px 0; }
+.il-desk .bp-case li { background:var(--rp-mint); color:var(--rp-good); padding:6px 12px; border-radius:5px; }
+.il-desk .bp-case .bp-flag { background:var(--rp-sand); color:var(--rp-warn); }
+.il-desk .bp-controls :is(select,button) { border-radius:8px; padding:9px 12px; font:inherit; color:var(--rp-ink); border:1px solid var(--rp-edge); background:var(--rp-surface); }
+.il-desk .bp-controls button { cursor:pointer; color:white; background:var(--rp-accent); }
+.il-desk .bp-case details { margin-block-start:10px; }
+.il-desk .bp-case pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.il-desk .bp-controls select { max-width:100%; }

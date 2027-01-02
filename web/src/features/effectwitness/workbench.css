@@ -17,6 +17,11 @@
 .wb-badge { font:12px var(--mono); padding-left:6px; letter-spacing:.015em }
 .wb-steps { display:grid; grid-template-columns:1fr 1fr; gap:clamp(18px,2.5vw,46px); margin-bottom:30px }
 .wb-first, .wb-other { min-width:0 }
+.wb-lab { grid-column:1/-1; display:flex; align-items:center; gap:16px; padding:18px 22px; border-radius:12px; background:var(--rp-tint); color:var(--rp-accent); position:relative }
+.wb-lab > .rp-icon { width:32px; height:32px; flex-shrink:0 }
+.wb-lab a { display:inline-flex; align-items:center; gap:10px; font-size:18px }
+.wb-lab a::after { content:""; position:absolute; inset:0 }
+.wb-lab p { color:var(--rp-text); margin:3px 0 0; font-size:14px }
 .wb-first {
   padding:20px clamp(16px,2vw,28px) 22px; border-radius:13px; border:1px solid var(--rp-line);
   background:var(--rp-canvas); display:flex; flex-direction:column; align-items:flex-start;

@@ -1,5 +1,9 @@
 # RunProof 当前状态
 
+**2027-01-02 · [RPF-688](https://github.com/MyKr-YSteinsK/runproof/issues/577) [Agent 故障评测](AGENT_LAB.md)**。维护者可接入外部程序，在同一批配置和退款事故里比较原提议、核验后的处置和第一次分歧。独立 Python 客户端跑完 22 案，修复版从 12 项提议正确提高到 22 项，交换顺序找回同样 10 项退步。两者均为固定策略。[本轮证据](STAGE_CLOSEOUT.md#用同一笔事故复测-agent) · [接手与复跑](../项目源文件/HANDOFF_INDEX.md)。
+
+工作台可复算 DeepSeek 实测文件、ConfigCenter 保存调查及 ACGN 详情。网页不发起模型调用。先看配置 12，再试带原件与缺原件的对照。下一步优先用独立接入方的留出样本验证泛化。旧的退款调查台保留。
+
 **2027-01-02 · [RPF-687](https://github.com/MyKr-YSteinsK/runproof/issues/576) [接班复核](REFUND_DESK.md#接班复核)**。可按原因和进度找单，在本机标记已读、接手。后续调查会把旧标记转为复核提醒，离开待办也会保留提醒。[复核和断线恢复](STAGE_CLOSEOUT.md#接手后调查又变了) · 可直接对比接手时和现在的处理要求。下一步可按证据来源定位哪些原件仍缺、哪些已补。
 
 **2027-01-02 · [RPF-686](https://github.com/MyKr-YSteinsK/runproof/issues/575) [整簿交班](REFUND_DESK.md#整簿交班与变化对照)**。待办笔数和申请额都没变，仍发现 1 笔从等待补件变为缺件停止。页面按交班码对照，离线命令复算两份交班文件。[实测与边界](STAGE_CLOSEOUT.md#两次交班都是九笔)。

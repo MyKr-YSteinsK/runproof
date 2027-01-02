@@ -2,7 +2,24 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**A refund times out. Is it safe to try again?** Stop and check. The same timeout can follow a committed refund, a rollback or a transaction whose outcome is still unknown. RunProof is an **Agent Reliability** project that checks proposed actions against independent business records and lets the next operator verify the decision.
+**What did your Agent actually change?** RunProof is an **Agent Reliability** workbench. Reproduce a tool timeout, follow the evidence an Agent asked for, compare two versions and save a failing case for the next run. Independent checks separate an Agent's proposal from the action the evidence supports.
+
+## Compare two Agent versions
+
+From a trusted checkout with CPython 3.11 or 3.12, try the offline comparison. Use a fresh output directory.
+
+```sh
+python -E -S -B -m demo.inquiry_lab compare --out .local/first-check
+```
+
+Both built-in strategies end with 22 correct dispositions. One made ten unsupported proposals. Inspect the first difference in config case 12, then test your own Agent against the same conditions. For the browser workspace use Node.js 22, run `npm ci` on first installation and open the printed local URL.
+
+```sh
+npm run build -- --outDir .local/inquiry-lab/dist
+python -E -S -B -m demo.inquiry_lab serve
+```
+
+[Connect an Agent, check ConfigCenter evidence or inspect an ACGN subject](docs/project/AGENT_LAB.md#english). The browser uses local records and isolated fixtures. No online model or external business service is required.
 
 ## Work through a refund queue
 

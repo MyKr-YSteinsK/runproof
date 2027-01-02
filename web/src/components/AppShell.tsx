@@ -21,7 +21,7 @@ export interface AppShellProps {
   release?: boolean;
   execution?: boolean;
   intelligence?: boolean;
-  lab?: boolean;
+  lab?: boolean | "inquiry";
   providerScope?: boolean;
   recorded?: boolean | "workbench" | "series";
 }
@@ -48,10 +48,12 @@ export const AppShell = ({ children, version, surfaceName, crossDomain, detail =
     : zh ? "只读 Git 证据。不会连接 Gateway、发起模型请求或实验。"
       : "Read-only Git evidence. No Gateway, model request or experiment.";
   const inEffectWitness = lab || recorded;
-  const rawScope = localReview ? "LOCAL · READ ONLY"
+  const inquiry = lab === "inquiry";
+  const rawScope = inquiry ? "LOCAL · ISOLATED EVALUATION" : localReview ? "LOCAL · READ ONLY"
     : recorded ? "RECORDED · TRACKED SOURCES"
     : providerScope ? "LIVE PROVIDER · AUTHORIZATION REQUIRED" : "LOCAL SIMULATION GATEWAY";
-  const dataSourceLabel = localReview ? (zh ? "本机只读核对" : rawScope)
+  const dataSourceLabel = inquiry ? (zh ? "本机隔离评测" : rawScope)
+    : localReview ? (zh ? "本机只读核对" : rawScope)
     : recorded ? (zh ? "已收录的原始材料" : rawScope)
     : providerScope ? (zh ? "模型请求需授权" : "Provider authorization required")
     : lab ? (zh ? "本机模拟网关" : rawScope)
@@ -116,7 +118,9 @@ export const AppShell = ({ children, version, surfaceName, crossDomain, detail =
         </nav>
         <details className="rail-note">
           <summary>{t("nav.currentSurface")}</summary>
-          <p>{recorded ? recordedNote : providerScope ? (zh ? "本机网关。调用外部模型需授权，可能计费。"
+          <p>{inquiry ? (zh ? "只在本机隔离环境运行。配置调查使用临时数据库，外部记录只核对已提交动作。"
+            : "Isolated local evaluation. Configuration probes use a temporary database. External records supply actions only.")
+            : recorded ? recordedNote : providerScope ? (zh ? "本机网关。调用外部模型需授权，可能计费。"
             : "Local gateway. Calling a Provider requires authorization and may incur charges.") : lab ? (zh ? "独立本机 Gateway，仅允许虚构订单与配置变更。"
             : "Independent local Gateway for simulated orders and config changes only.") : t("nav.currentSurfaceNote")}</p>
           {zh && inEffectWitness && <div className="rail-scope" lang="en">

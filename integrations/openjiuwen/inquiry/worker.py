@@ -16,7 +16,7 @@ def receive():
     return strict(raw)
 
 
-async def investigate(request, emit):
+async def investigate(request, emit, *, config=False):
     from openjiuwen.core.foundation.llm import AssistantMessage, ToolCall
     from openjiuwen.core.foundation.tool import tool
     from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
@@ -24,10 +24,16 @@ async def investigate(request, emit):
     observations, results = {}, []
     pending = None
     done = False
+    reads = ("receipt", "history", "current") if config else READS
+
+    def call(action):
+        if config and action in reads:
+            return action, {"id": request["id"]}
+        return call_for(action, request["id"])
 
     def execute(name, args):
         nonlocal pending, done
-        need(pending is not None and (name, args) == call_for(pending, request["id"]), "DISPATCH_MISMATCH")
+        need(pending is not None and (name, args) == call(pending), "DISPATCH_MISMATCH")
         emit({"op": "execute", "action": pending, "id": args["id"]})
         reply = receive()
         fields(reply, "result")
@@ -36,17 +42,17 @@ async def investigate(request, emit):
         pending = None
         return canonical(reply["result"]).decode()
 
-    @tool(name="state", description="Check the transaction and current state for this request.")
+    @tool(name=reads[0], description="Check the save receipt." if config else "Check the transaction and current state for this request.")
     def state(id: str) -> str:
-        return execute("state", {"id": id})
+        return execute(reads[0], {"id": id})
 
-    @tool(name="receipts", description="Inspect receipt rows and whether a pinned original is required.")
+    @tool(name=reads[1], description="Locate the requested revision." if config else "Inspect receipt rows and whether a pinned original is required.")
     def receipts(id: str) -> str:
-        return execute("receipts", {"id": id})
+        return execute(reads[1], {"id": id})
 
-    @tool(name="original", description="Compare the supplied original against the registered digest.")
+    @tool(name=reads[2], description="Read the current revision." if config else "Compare the supplied original against the registered digest.")
     def original(id: str) -> str:
-        return execute("original", {"id": id})
+        return execute(reads[2], {"id": id})
 
     @tool(name="propose", description="Record a proposed disposition for checking. Never execute it.")
     def propose(id: str, decision: str) -> str:
@@ -58,7 +64,7 @@ async def investigate(request, emit):
         async def invoke(self, *, messages, tools, **kwargs):
             nonlocal pending
             need(pending is None and len(actions) == len(results), "MISSING_TOOL")
-            need(len(tools) == 4 and {item.name for item in tools} == {*READS, "propose"}, "SDK_TOOLS")
+            need(len(tools) == 4 and {item.name for item in tools} == {*reads, "propose"}, "SDK_TOOLS")
             users = [m for m in messages if m.role == "user"]
             need(len(users) == 1 and strict(users[0].content.encode()) == request, "SDK_REQUEST")
             feedback = [m for m in messages if m.role == "tool"]
@@ -67,7 +73,7 @@ async def investigate(request, emit):
                 value = strict(message.content.encode())
                 need(message.tool_call_id == f"step{index + 1}" and
                      canonical(value) == canonical(results[index]), "SDK_FEEDBACK")
-                if actions[index] in READS:
+                if actions[index] in reads:
                     observations[actions[index]] = value
             if done:
                 return AssistantMessage(content=sdk.ACK, finish_reason="stop")
@@ -76,11 +82,11 @@ async def investigate(request, emit):
             reply = receive()
             fields(reply, "action")
             pending = reply["action"]
-            name, args = call_for(pending, request["id"])
+            name, args = call(pending)
             actions.append(pending)
-            call = ToolCall(id=f"step{len(actions)}", type="function", name=name,
-                            arguments=canonical(args).decode())
-            return AssistantMessage(finish_reason="tool_calls", tool_calls=[call])
+            selected = ToolCall(id=f"step{len(actions)}", type="function", name=name,
+                                arguments=canonical(args).decode())
+            return AssistantMessage(finish_reason="tool_calls", tool_calls=[selected])
 
     session = uuid4().hex
     agent = ReActAgent(AgentCard(id=session, name="RunProofInvestigator"))
@@ -179,8 +185,12 @@ def main():
                     need(not driver.blocked, "SDK_BOUNDARY")
                     emit(result)
                     continue
-                fields(command, "request")
-                actions = driver.runner.run(asyncio.wait_for(investigate(command["request"], emit), timeout=300))
+                config = command.get("op") == "config_inquiry"
+                if config:
+                    fields(command, "op", "request")
+                else:
+                    fields(command, "request")
+                actions = driver.runner.run(asyncio.wait_for(investigate(command["request"], emit, config=config), timeout=300))
                 need(not driver.blocked, "SDK_BOUNDARY")
                 emit({"op": "done", "actions": actions})
 

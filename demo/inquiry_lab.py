@@ -1,0 +1,166 @@
+"""Offline Agent regression lab. Only the CLI can select local files."""
+import argparse
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+import sys
+import time
+
+from demo.inquiry_practice import LIMIT, ROOT, _fresh, _read, error_code, write_new
+from demo.prepare_openjiuwen import local
+from integrations.openjiuwen.inquiry import lab, practice
+from integrations.openjiuwen.inquiry.session import Once
+from integrations.openjiuwen.inquiry.sources import canonical, digest, need, strict
+
+API = "/api/inquiry-lab"
+PAGE = "/effectwitness/workbench"
+BUILD = ".local/inquiry-lab/dist"
+SPA = re.compile(r"/(?:overview|effectwitness(?:/(?:workbench|cross-domain|agent|live-local|recorded))?|"
+                 r"failure-intelligence|(?:agents|runs|executions|failures|regressions|evaluations|comparisons|"
+                 r"statistical-evaluations|statistical-comparisons|release-decisions|version-bisects|"
+                 r"failure-intelligence/clusters)(?:/[a-zA-Z0-9_-]+)?)/?")
+TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2",
+         ".png": "image/png", ".webp": "image/webp", ".json": "application/json"}
+
+
+def assets(folder):
+    relative = folder.absolute().relative_to(ROOT)
+    need(len(relative.parts) >= 3 and relative.parts[0] == ".local" and relative.name == "dist"
+         and ".." not in relative.parts, "BUILD_SCOPE")
+    root = local(ROOT, relative)
+    page = local(root, Path("index.html")).read_bytes()
+    pages = {name: ("text/html", page) for name in ("/", PAGE)}
+    # No URL is ever used as a filesystem path.
+    for item in local(root, Path("assets")).iterdir():
+        if item.suffix in TYPES and re.fullmatch(r"[a-zA-Z0-9._-]+", item.name):
+            path = local(root, Path("assets") / item.name)
+            pages["/assets/" + item.name] = (TYPES[item.suffix], path.read_bytes())
+    need(any(p.endswith(".js") for p in pages), "BUILD_REQUIRED")
+    return pages
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 6
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, data, status=200, mime="application/json", pin=None):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                         "img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        if pin:
+            self.send_header("X-Request-Sha256", pin)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def allowed(self):
+        return (self.headers.get_all("Host") == [self.server.host]
+                and not self.headers.get_all("Transfer-Encoding")
+                and self.headers.get_all("Origin", []) in ([], [self.server.origin]))
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.reply(b"{}", 403)
+        if self.path == API:
+            return self.reply(canonical({"schema": lab.SCHEMA, "attached": list(self.server.reports)}))
+        path = self.path.split("?")[0]
+        item = self.server.pages.get(PAGE if SPA.fullmatch(path) else path)
+        if not item:
+            return self.reply(b"{}", 404)
+        self.reply(item[1], mime=item[0])
+
+    def do_POST(self):
+        if (self.path != API or not self.allowed() or self.headers.get_all("Origin") != [self.server.origin]
+                or self.headers.get_all("Content-Type") != ["application/json"]):
+            return self.reply(b"{}", 403)
+        lengths = self.headers.get_all("Content-Length", [])
+        if len(lengths) != 1 or not re.fullmatch("[1-9][0-9]{0,5}", lengths[0]) or int(lengths[0]) > LIMIT:
+            return self.reply(b"{}", 413)
+        raw = self.rfile.read(int(lengths[0]))
+        pin = sha256(raw).hexdigest()
+        try:
+            need(len(raw) == int(lengths[0]), "INCOMPLETE")
+            body = strict(raw)
+            if isinstance(body, dict) and "probe" in body:
+                from demo.business_probe import probe
+                result = probe(body, self.server.reports)
+            else:
+                result = lab.command(self.server.group, body)
+        except (ValueError, TypeError, KeyError, RecursionError, OverflowError) as error:
+            return self.reply(canonical({"error": error_code(error)}), 400, pin=pin)
+        self.reply(canonical(result), pin=pin)
+
+
+def server(group, pages, port=0, reports=None):
+    gateway = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    gateway.group, gateway.pages = group, pages
+    gateway.reports = reports or {}
+    gateway.host = "127.0.0.1:" + str(gateway.server_port)
+    gateway.origin = "http://" + gateway.host
+    gateway.timeout = 0.5
+    return gateway
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cmds = ap.add_subparsers(dest="op", required=True)
+    serve = cmds.add_parser("serve", allow_abbrev=False)
+    serve.add_argument("--build", type=Path, action=Once)
+    serve.add_argument("--port", type=int, action=Once)
+    serve.add_argument("--config-review", action=Once, nargs=2, metavar=("FOLDER", "REPORT_SHA256"))
+    serve.add_argument("--acgn-review", action=Once, nargs=4, metavar=("INTENT", "SHA256", "RESPONSE", "SHA256"))
+    compare = cmds.add_parser("compare", allow_abbrev=False)
+    compare.add_argument("--left", choices=lab.BUILTIN, action=Once)
+    compare.add_argument("--right", choices=lab.BUILTIN, action=Once)
+    compare.add_argument("--previous", nargs=2, action=Once, metavar=("FILE", "SHA256"))
+    compare.add_argument("--route", action="append", nargs=2, metavar=("FILE", "SHA256"))
+    compare.add_argument("--out", type=Path, required=True, action=Once)
+    measured = cmds.add_parser("measured", allow_abbrev=False)
+    measured.add_argument("--pair", action="append", nargs=3, required=True, metavar=("NUMBER", "SUMMARY", "SHA256"))
+    measured.add_argument("--out", type=Path, required=True, action=Once)
+    check = cmds.add_parser("check", allow_abbrev=False)
+    check.add_argument("file")
+    check.add_argument("sha256")
+    args = ap.parse_args(argv)
+    try:
+        group = practice.study()
+        if args.op == "serve":
+            from demo.business_probe import attached
+            reports = attached(args.config_review, args.acgn_review)
+            with server(group, assets(args.build or Path(BUILD)), args.port or 0, reports) as gateway:
+                print(gateway.origin + PAGE + "?view=lab", flush=True)
+                end = time.monotonic() + 45 * 60
+                while time.monotonic() < end:
+                    gateway.handle_request()
+            return 0
+        if args.op == "measured":
+            result = lab.measured(group, args.pair)
+            write_new(_fresh(args.out) / "lab.json", result)
+        elif args.op == "check":
+            result = lab.command(group, {"file": _read(args.file, args.sha256, reply=False)})
+        else:
+            need(not (args.previous and args.left or args.route and args.right), "CONFLICTING_INPUTS")
+            previous = lab.command(group, {"file": _read(*args.previous)}) if args.previous else None
+            if args.route:
+                need(len(args.route) <= len(group), "ROUTE_COUNT")
+                result = lab.attach(group, [_read(*p) for p in args.route], args.left or "script", previous)
+            else:
+                base = {"file": previous} if previous else {"left": args.left or "script"}
+                result = lab.command(group, base | {"right": args.right or "adaptive"})
+            write_new(_fresh(args.out) / "lab.json", result)
+        print(json.dumps(lab.summary(group, result) | {"lab_sha256": digest(result)}))
+    except (ValueError, TypeError, OSError, RuntimeError, KeyError, RecursionError, OverflowError) as exc:
+        print(json.dumps({"error": error_code(exc)}), file=sys.stderr)
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -219,6 +219,35 @@ class Budget(unittest.TestCase):
         self.assertFalse(self.book.with_name("calls-2.jsonl").exists())
         self.assertEqual(self.posts, 0)
 
+    def test_approved_loss_is_not_usage_or_permission_to_replay(self):
+        with self.assertRaises(TimeoutError), self.run_batch(sender=unittest.mock.Mock(side_effect=TimeoutError)) as item:
+            item.choose(self.view)
+        old = self.book.read_bytes()
+        reservation = strict(old.splitlines()[-1])
+        previous = sha256(old).hexdigest()
+        receipt = dict(ledger_sha256=previous, reservation_sha256=digest(reservation),
+                       wire_sha256=reservation["wire"], charged_nano_cny=wire.COST_NANO, actual_nano_cny=None)
+        with self.assertRaisesRegex(ValueError, "OVERLAPPING_DAYS"):
+            budget.renew(self.config, self.pin, previous, root=self.root, approved_loss=receipt)
+        after = {**self.config, "days_fen": {"2090-01-01": 20}}
+        with patch.object(budget, "today", return_value="2090-01-01"):
+            for field in receipt:
+                with self.assertRaisesRegex(ValueError, "LOSS_RECEIPT_MISMATCH"):
+                    budget.renew(after, self.pin, previous, root=self.root, approved_loss=receipt | {field: 0})
+            pin = budget.renew(after, self.pin, previous, root=self.root, approved_loss=receipt)
+            with self.assertRaisesRegex(ValueError, "ABANDONED_REQUEST"), self.run_batch(pin=pin) as run:
+                self.assertFalse(run.past_ids)
+                run.choose(self.view)
+            self.assertEqual(self.posts, 0)
+            self.view = policy.Inquiry(sample("success", 14)).view()
+            with self.run_batch(pin=pin) as run:
+                run.choose(self.view)
+            self.assertEqual(self.posts, 1)
+            self.assertEqual(self.book.read_bytes(), old)
+            self.book.write_bytes(old[:-2] + b" \n")
+            with self.assertRaises(ValueError), self.run_batch(pin=pin):
+                self.fail("changed loss")
+
     def test_new_budget_preserves_the_prior_ledger_and_rejects_a_replaced_predecessor(self):
         with self.run_batch() as run:
             run.choose(self.view)

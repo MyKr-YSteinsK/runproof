@@ -1,5 +1,7 @@
 # RunProof 运行与恢复
 
+**[Agent 故障评测与版本复测](../project/AGENT_LAB.md)**。首次从干净目录安装 Web 依赖，执行 `npm run build -- --outDir .local/inquiry-lab/dist`，再用 `python -E -S -B -m demo.inquiry_lab serve` 打开本机地址。无前端依赖时可用 `demo.inquiry_lab compare` 启动命令行对照。外部接入只交当轮公开问题和指纹，保留私有状态。原退款台仍可独立使用。
+
 **接班复核**。展开订单台的「接班复核」，按原因找单，点「标已读」或「接手」。进度保存在同一工作清单。重开时先看「记录更新，待复核」，检查后续调查改变了什么。[操作和恢复](../project/REFUND_DESK.md#接班复核)
 
 **整簿交班**。在保存进度的订单台下载交班文件，另存交班码。接班人可用同一工作清单核对变化，或直接用 `desk-queue-check` 核验文件。退出 2 表示文件已核对但还有待办。仅从原工单簿继续操作。[命令和边界](../project/REFUND_DESK.md#整簿交班与变化对照)

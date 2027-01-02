@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-688 Agent 故障评测](https://github.com/MyKr-YSteinsK/runproof/issues/577) · [命令与格式](../project/AGENT_LAB.md)。本机 `.local/rpf-688/` 下，`main/delivery.json` 为本次交付回执，`main/soak.jsonl` 为连续对照，`main/retest/rounds.log` 为批次交换。单案对照在 `engine/full/`，配置原件核验在 `facts/accept/checked.json`，连接器实测在 `facts/mcp/checked.json`。实测模型材料留在本机，避免外发预算文件和带本机路径的日志。
+
 [RPF-687 接班复核](https://github.com/MyKr-YSteinsK/runproof/issues/576) · [接手后调查又变了](../project/STAGE_CLOSEOUT.md#接手后调查又变了) · [操作说明](../project/REFUND_DESK.md#接班复核)。本机 `.local/rpf-687/rev-1-20270102/` 下的 `baseline.log` 记录原清单缺口，`agent02/checked.json` 和 `ind02/commands.json` 保存前后文件和独立核验，`delivery.json` 汇总最终验收及截图来源。
 
 [RPF-686 整簿交班](https://github.com/MyKr-YSteinsK/runproof/issues/575) · [同总额不同待办](../project/STAGE_CLOSEOUT.md#两次交班都是九笔) · [复核命令](../project/REFUND_DESK.md#整簿交班与变化对照)。本机 `.local/rpf-686/rev-1-20270102/` 下的 `baseline.log` 记录复现，`agent01/checked.json` 标明两份下载件及指纹，`ind01/commands.json` 保存独立复核和反例，`delivery.json` 汇总交付检查。

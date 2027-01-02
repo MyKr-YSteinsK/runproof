@@ -13,6 +13,7 @@ import { configVerifierOrigin } from "./configVerifier";
 import "./workbench.css";
 
 const DecisionDesk = lazy(() => import("./DecisionDesk"));
+const InquiryLab = lazy(() => import("./InquiryLab"));
 const ConfigSaveTask = lazy(() => import("./ConfigSaveVerification").then(m => ({ default: m.ConfigSaveTask })));
 
 const methodIcons: IconName[] = ["agent", "database", "look", "check"];
@@ -162,6 +163,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
   const offline = import.meta.env.VITE_RPF_RECORDED_DELIVERY === "1";
   const complete = import.meta.env.VITE_RPF_COMPLETE_DELIVERY === "1";
   const config = view === "config" && !offline;
+  const lab = view === "lab" && !offline && !complete;
   const unavailableConfig = params.get("view") === "config" && !config;
   const links = unavailableConfig ? "" : search;
   const offlineLabel = locale === "zh-CN"
@@ -169,14 +171,19 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
     : "This static package presents recorded evidence. Controlled Lab and Live Provider are unavailable here.";
   const [state, setState] = useState<EvidenceState>({ status: "CHECKING" });
   useEffect(() => {
-    if (series || decisions || config) return;
+    if (series || decisions || config || lab) return;
     let active = true;
     loadWorkbenchEvidence().then((evidence) => { if (active) setState({ status: "VERIFIED", evidence }); })
       .catch(() => { if (active) setState({ status: "UNAVAILABLE" }); });
     return () => { active = false; };
-  }, [series, decisions, config]);
+  }, [series, decisions, config, lab]);
   if (config) return <ConfigDesk domain={domain} mode={params.get("mode")} />;
   const zh = locale === "zh-CN";
+  if (lab) return <AppShell lab="inquiry" version="Agent Lab · v1" surfaceName={zh ? "Agent 故障评测" : "Agent fault evaluation"}>
+    <Suspense fallback={<p role="status">{c.checking}</p>}>
+      <InquiryLab back={<Link href={workbenchHref("", domain)}>← {zh ? "工作台" : "Workbench"}</Link>} />
+    </Suspense>
+  </AppShell>;
   if (decisions) return <AppShell recorded="workbench" surfaceName={zh ? "超时判断" : "Timeout decisions"}><Suspense fallback={<p role="status">{c.checking}</p>}>
     <DecisionDesk search={search} back={<Link href={workbenchHref("", domain)}>← {zh ? "返回工作台" : "Workbench"}</Link>} />
   </Suspense></AppShell>;
@@ -216,6 +223,12 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
       ? zh ? "此入口不提供配置文件核对。请使用完整包的本机工作台。" : "Use the complete package’s local workbench to check configuration files."
       : offlineLabel} <Link href={workbenchHref(links, domain)}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</Link></p>}
     <nav className="wb-steps" aria-label={zh ? "开始调查" : "Start investigating"}>
+      {!offline && !complete && !restrictedRoute && <div className="wb-lab">
+        <Icon name="branch" /><div><Link href={workbenchHref("?view=lab", domain)}>
+          {zh ? "Agent 故障评测" : "Agent fault evaluation"} <Icon name="arrow" /></Link>
+        <p>{zh ? "用 22 个配置与退款案例对照两版策略，定位首次分歧，保存失败案例复测。"
+          : "Compare strategies across 22 configuration and refund cases. Find the first divergence and save a failing case for retesting."}</p></div>
+      </div>}
       <div className="wb-first">
         <div className="wb-chain">
           <h2>{zh ? "核验路径" : "Verification path"}</h2>

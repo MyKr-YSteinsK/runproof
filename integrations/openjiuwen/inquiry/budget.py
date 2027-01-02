@@ -80,7 +80,7 @@ def _history(raw, pin, previous=None):
     header = strict(lines[0])
     need(digest(header) == pin, "BUDGET_CHANGED")
     if previous is not None:
-        fields(header, "policy", "previous_sha256")
+        fields(header, "policy", "previous_sha256", *(["previous_loss"] if "previous_loss" in header else []))
         need(header["previous_sha256"] == previous, "PREVIOUS_LEDGER_CHANGED")
         header = header["policy"]
     config = policy(header)
@@ -114,22 +114,61 @@ def history(path, pin):
     return _history(read_book(path), pin)[:3]
 
 
-def ledgers(directory, pin):
+def _charge_loss(raw, expected, previous, receipt):
+    """Account for a single abandoned reservation. No synthetic usage or provider reply."""
+    need(raw.endswith(b"\n"), "TORN_BUDGET")
+    prefix, _, tail = raw[:-1].rpartition(b"\n")
+    config, used, ids, wires = _history(prefix + b"\n", expected, previous)
+    reservation = strict(tail)
+    fields(reservation, "number", "day", "wire", "reserve")
+    number, day, request = reservation["number"], reservation["day"], reservation["wire"]
+    need(type(number) is int and number == len(ids) + 1 and day in used
+         and isinstance(request, str) and PIN.fullmatch(request)
+         and type(reservation["reserve"]) is int and reservation["reserve"] == wire.COST_NANO
+         and canonical(reservation) == tail, "INVALID_RESERVATION")
+    charged = {"ledger_sha256": sha256(raw).hexdigest(), "reservation_sha256": digest(reservation),
+               "wire_sha256": request, "charged_nano_cny": wire.COST_NANO, "actual_nano_cny": None}
+    need(canonical(receipt) == canonical(charged), "LOSS_RECEIPT_MISMATCH")
+    used[day] += wire.COST_NANO
+    need(used[day] <= config["days_fen"][day] * (CNY // 100)
+         and sum(used.values()) <= config["total_fen"] * (CNY // 100), "LOSS_LIMIT")
+    return config, used, ids, wires
+
+
+def ledgers(directory, pin, *, approved_loss=None, retired=None):
     """Validate the entire chain, including expired reservations, before opening a new budget."""
     names = {p.name for p in directory.glob("calls*.jsonl")}
     order = ["calls.jsonl"] + [f"calls-{i}.jsonl" for i in range(2, len(names) + 1)]
     need(names == set(order), "LEDGER_SEQUENCE")
     previous, last_day, past_ids, fingerprints = None, "", set(), {}
-    for name in order:
+    losses = set()
+    following = read_book(directory / order[0])
+    for index, name in enumerate(order):
         path = directory / name
-        raw = read_book(path)
+        raw = following
         expected = pin if name == order[-1] else digest(strict(raw.partition(b"\n")[0]))
-        config, used, ids, wires = _history(raw, expected, previous)
+        if name == order[-1]:
+            loss = approved_loss
+        else:
+            following = read_book(directory / order[index + 1])
+            successor = strict(following.partition(b"\n")[0])
+            need(type(successor) is dict, "LEDGER_SEQUENCE")
+            loss = successor.get("previous_loss")
+            need(loss is not None or "previous_loss" not in successor, "LOSS_RECEIPT_MISMATCH")
+        if loss is None:
+            config, used, ids, wires = _history(raw, expected, previous)
+        else:
+            need(not losses, "LOSS_ALREADY_RECORDED")
+            config, used, ids, wires = _charge_loss(raw, expected, previous, loss)
+            losses.add(loss["wire_sha256"])
+        need(not losses.intersection(wires) or loss is not None, "ABANDONED_REQUEST")
         need(min(used) > last_day and not ids.intersection(past_ids), "LEDGER_SEQUENCE")
         previous, last_day = sha256(raw).hexdigest(), max(used)
         fingerprints[path] = previous
         if name != order[-1]:
             past_ids.update(ids)
+    if retired is not None:
+        retired.update(losses)
     return path, config, used, ids, wires, past_ids, fingerprints
 
 
@@ -144,15 +183,17 @@ def exclusive(root):
         lock.rmdir()
 
 
-def renew(config, pin, previous_sha256, *, root=ROOT):
-    """Explicit local action only. No network, in-place edits, overlapping dates or pending charges."""
+def renew(config, pin, previous_sha256, *, root=ROOT, approved_loss=None):
+    """No network or in-place edits. Ordinary renewals require a fully settled chain."""
     policy(config)
     with exclusive(root) as directory:
-        path, _, used, _, _, _, books = ledgers(directory, pin)
+        path, _, used, _, _, _, books = ledgers(directory, pin, approved_loss=approved_loss)
         previous = books[path]
         need(previous == previous_sha256, "PREVIOUS_LEDGER_CHANGED")
         need(max(used) < today() <= min(config["days_fen"]), "OVERLAPPING_DAYS")
         header = {"policy": config, "previous_sha256": previous}
+        if approved_loss is not None:
+            header["previous_loss"] = approved_loss
         with (directory / f"calls-{len(books) + 1}.jsonl").open("xb") as stream:
             append(stream, header)
         return digest(header)
@@ -161,8 +202,9 @@ def renew(config, pin, previous_sha256, *, root=ROOT):
 class Batch:
     def __init__(self, directory, pin, limit, send, balance):
         self.limit, self.send, self.balance = limit, send, balance
+        self.retired = set()
         (self.path, self.config, self.used, self.ids, self.wires, self.past_ids,
-         self.books) = ledgers(directory, pin)
+         self.books) = ledgers(directory, pin, retired=self.retired)
         self.day = today()
         self.count = self.spent = 0
         self.rejections = []
@@ -229,6 +271,7 @@ class Batch:
 
     def _exchange(self, body):
         self.check(1)
+        need(digest(body) not in self.retired, "ABANDONED_REQUEST")
         need(self.before is not None, "BALANCE_UNAVAILABLE")
         self.stopped = True
         reservation = {"number": len(self.ids) + 1, "day": self.day,

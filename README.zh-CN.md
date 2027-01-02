@@ -2,7 +2,24 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**退款工具超时了，还能再退一次吗？** 先停手。同一个超时提示可能出现在退款已入账、事务已回滚或暂时查不到结果时。RunProof 用独立的业务记录核对 Agent 的行动建议，留下另一位维护者能重查的依据。这是一套面向业务写入的**有状态评测**工具。
+**Agent 调用工具超时，业务到底变了没有？** RunProof 是一套面向业务写入的**有状态评测**工具。它记录 Agent 实际查了什么、建议做什么，再按独立业务证据核对。开发者可以找出新旧版本最先出现分歧的一步，把失败案例留到下次复测。
+
+## 比较两版 Agent
+
+从可信源码根目录用 CPython 3.11 或 3.12 执行。每次指定一个新目录。
+
+```sh
+python -E -S -B -m demo.inquiry_lab compare --out .local/first-check
+```
+
+两种内置策略的最终处置都是 22 项正确，其中一版有 10 次错误提议被拦下。想看原因，用 Node.js 22 首次安装依赖时先执行 `npm ci`，再运行以下两条命令，打开终端打印的地址。
+
+```sh
+npm run build -- --outDir .local/inquiry-lab/dist
+python -E -S -B -m demo.inquiry_lab serve
+```
+
+点「对照 22 案」，查看配置 12 中的版本冲突。再试[接入自己的 Agent、重查 ConfigCenter 保存，或核对 ACGN 观看记录](docs/project/AGENT_LAB.md)。网页使用本机隔离事务、合成案例或已有记录，无需在线模型和外部业务服务。
 
 ## 处理退款工单
 
